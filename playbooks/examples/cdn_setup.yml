@@ -23,6 +23,10 @@
         address: "1.2.3.4"
         port: 443
         protocol: https
+        health_check_enabled: true
+        health_check_type: http
+        health_check_path: /healthz
+        health_check_expected_status: "200"
         state: present
 
     - name: Add cache rule

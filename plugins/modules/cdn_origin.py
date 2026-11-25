@@ -64,6 +64,45 @@ options:
             - Health check path. Defaults to C(/health) for external origins.
             - Not allowed with I(object_storage_bucket_uuid).
         type: str
+    health_check_type:
+        description:
+            - How the origin is checked, C(tcp) opens a connection and C(http) sends a request to I(health_check_path).
+            - C(http) needs I(health_check_enabled=true).
+            - The server default is C(tcp). When omitted on update the value is left unchanged.
+            - Not allowed with I(object_storage_bucket_uuid).
+        type: str
+        choices: [tcp, http]
+        version_added: "2.1.0"
+    health_check_method:
+        description:
+            - HTTP method of the check, only used when I(health_check_type=http).
+            - The server default is C(GET).
+            - Not allowed with I(object_storage_bucket_uuid).
+        type: str
+        choices: [GET, HEAD]
+        version_added: "2.1.0"
+    health_check_expected_status:
+        description:
+            - Statuses that count as healthy, only used when I(health_check_type=http).
+            - One to 8 statuses such as C(200) or classes such as C(2xx), separated by spaces.
+            - The server default is C(2xx 3xx).
+            - Not allowed with I(object_storage_bucket_uuid).
+        type: str
+        version_added: "2.1.0"
+    health_check_interval:
+        description:
+            - Seconds between checks (5-300).
+            - The server default is 10.
+            - Not allowed with I(object_storage_bucket_uuid).
+        type: int
+        version_added: "2.1.0"
+    health_check_threshold:
+        description:
+            - Consecutive failed checks before the origin is marked unhealthy (1-10).
+            - The server default is 3.
+            - Not allowed with I(object_storage_bucket_uuid).
+        type: int
+        version_added: "2.1.0"
     verify_ssl:
         description:
             - Verify SSL certificates. Defaults to C(true) for external origins.
@@ -88,7 +127,9 @@ options:
             - Serve this Object Storage bucket of your organization through the zone.
             - Mutually exclusive with I(origin_url), I(address), I(port), I(protocol),
               I(host_header), I(base_path), I(verify_ssl), I(health_check_enabled),
-              I(health_check_path) and I(enabled).
+              I(health_check_path), I(health_check_type), I(health_check_method),
+              I(health_check_expected_status), I(health_check_interval), I(health_check_threshold)
+              and I(enabled).
             - Idempotent, if the zone already has an origin for this bucket nothing changes.
             - With I(state=absent), removes the zone's origin for this bucket.
             - A bucket can be served by one origin at a time.
@@ -105,6 +146,31 @@ EXAMPLES = r'''
     address: "1.2.3.4"
     port: 443
     protocol: https
+    state: present
+
+- name: Create CDN origin with an HTTP health check
+  cubepathinc.cloud.cdn_origin:
+    api_token: "{{ cubepath_token }}"
+    zone_uuid: "abc-123"
+    name: web-origin
+    address: "origin.example.com"
+    port: 443
+    protocol: https
+    health_check_enabled: true
+    health_check_type: http
+    health_check_path: /healthz
+    health_check_method: HEAD
+    health_check_expected_status: "200 204"
+    health_check_interval: 15
+    health_check_threshold: 2
+    state: present
+
+- name: Change only the health check interval of an origin
+  cubepathinc.cloud.cdn_origin:
+    api_token: "{{ cubepath_token }}"
+    zone_uuid: "abc-123"
+    origin_uuid: "def-456"
+    health_check_interval: 30
     state: present
 
 - name: Serve an Object Storage bucket through the CDN
@@ -132,7 +198,16 @@ EXAMPLES = r'''
 
 RETURN = r'''
 origin:
-    description: Origin details.
+    description:
+        - Origin details as returned by the API.
+        - Includes the health check settings (C(health_check_enabled), C(health_check_type),
+          C(health_check_path), C(health_check_method), C(health_check_expected_status),
+          C(health_check_interval), C(health_check_threshold)) and the read only C(health_status),
+          C(health_detail) and C(health_changed_at).
+        - C(health_status) is C(healthy), C(unhealthy) or C(unknown); an origin with
+          C(health_check_enabled=false) is reported as C(unknown), meaning not checked.
+        - C(health_detail) says why the origin is down (null when it is not) and
+          C(health_changed_at) is the ISO 8601 UTC time of the last status change.
     type: dict
     returned: on success
 '''
@@ -144,6 +219,14 @@ from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api imp
 BUCKET_FIXED_FIELDS = (
     'origin_url', 'address', 'port', 'protocol', 'host_header', 'base_path',
     'verify_ssl', 'health_check_enabled', 'health_check_path', 'enabled',
+    'health_check_type', 'health_check_method', 'health_check_expected_status',
+    'health_check_interval', 'health_check_threshold',
+)
+
+# Only sent when the user sets them, so the server defaults apply on create and an update leaves them alone.
+HEALTH_CHECK_FIELDS = (
+    'health_check_type', 'health_check_method', 'health_check_expected_status',
+    'health_check_interval', 'health_check_threshold',
 )
 
 
@@ -174,6 +257,11 @@ def main():
         is_backup=dict(type='bool', default=False),
         health_check_enabled=dict(type='bool'),
         health_check_path=dict(type='str'),
+        health_check_type=dict(type='str', choices=['tcp', 'http']),
+        health_check_method=dict(type='str', choices=['GET', 'HEAD']),
+        health_check_expected_status=dict(type='str'),
+        health_check_interval=dict(type='int'),
+        health_check_threshold=dict(type='int'),
         verify_ssl=dict(type='bool'),
         host_header=dict(type='str'),
         base_path=dict(type='str'),
@@ -222,7 +310,8 @@ def main():
     if state == 'present':
         if origin_uuid:
             data = {}
-            for field in ('name', 'address', 'port', 'protocol', 'weight', 'priority', 'host_header', 'base_path'):
+            for field in ('name', 'address', 'port', 'protocol', 'weight', 'priority', 'host_header', 'base_path',
+                          'health_check_enabled', 'health_check_path') + HEALTH_CHECK_FIELDS:
                 if module.params.get(field) is not None:
                     data[field] = module.params[field]
             if module.check_mode:
@@ -246,6 +335,9 @@ def main():
             'verify_ssl': default(module.params['verify_ssl'], True),
             'enabled': default(module.params['enabled'], True),
         }
+        for field in HEALTH_CHECK_FIELDS:
+            if module.params.get(field) is not None:
+                data[field] = module.params[field]
         if module.params.get('origin_url'):
             data['origin_url'] = module.params['origin_url']
         if module.params.get('address'):

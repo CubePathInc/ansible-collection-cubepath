@@ -204,8 +204,9 @@ origin:
           C(health_check_path), C(health_check_method), C(health_check_expected_status),
           C(health_check_interval), C(health_check_threshold)) and the read only C(health_status),
           C(health_detail) and C(health_changed_at).
-        - C(health_status) is C(healthy), C(unhealthy) or C(unknown); an origin with
-          C(health_check_enabled=false) is reported as C(unknown), meaning not checked.
+        - C(health_status) is C(healthy), C(unhealthy) or C(unknown); it is C(unknown)
+          while no node has checked the origin, and for ever, meaning not checked, when no origin of
+          the zone has C(health_check_enabled). The nodes check every origin of a zone as soon as one has it on.
         - C(health_detail) says why the origin is down (null when it is not) and
           C(health_changed_at) is the ISO 8601 UTC time of the last status change.
     type: dict

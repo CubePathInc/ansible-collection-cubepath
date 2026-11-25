@@ -61,7 +61,7 @@ options:
         type: bool
     health_check_path:
         description:
-            - Health check path. Defaults to C(/health) for external origins.
+            - Health check path. Defaults to C(/) for an C(http) check and to C(/health) for a C(tcp) one, which does not use it.
             - Not allowed with I(object_storage_bucket_uuid).
         type: str
     health_check_type:
@@ -331,11 +331,11 @@ def main():
             'priority': module.params['priority'],
             'is_backup': module.params['is_backup'],
             'health_check_enabled': default(module.params['health_check_enabled'], True),
-            'health_check_path': default(module.params['health_check_path'], '/health'),
             'verify_ssl': default(module.params['verify_ssl'], True),
             'enabled': default(module.params['enabled'], True),
         }
-        for field in HEALTH_CHECK_FIELDS:
+        # The path is sent only when the user set it: the API stores / for an http check and /health for a tcp one.
+        for field in ('health_check_path',) + HEALTH_CHECK_FIELDS:
             if module.params.get(field) is not None:
                 data[field] = module.params[field]
         if module.params.get('origin_url'):

@@ -18,7 +18,7 @@ def test_create_sends_only_health_fields_the_user_set(run):
     assert out['origin']['health_detail'] == 'connection refused'
     (_method, _endpoint, data, _params), = router.writes()
     assert data['health_check_type'] == 'http' and data['health_check_expected_status'] == '200 204'
-    for field in ('health_check_method', 'health_check_interval', 'health_check_threshold'):
+    for field in ('health_check_path', 'health_check_method', 'health_check_interval', 'health_check_threshold'):
         assert field not in data
 
 

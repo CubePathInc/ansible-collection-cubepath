@@ -46,27 +46,6 @@ jobs:
     outputs:
       version: ${{ env.VERSION }}
 
-  publish-galaxy:
-    name: Publish to Ansible Galaxy
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v5
-        with:
-          name: collection-build
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      - name: Install Ansible
-        run: pip install ansible-core
-
-      - name: Publish to Galaxy
-        run: ansible-galaxy collection publish cubepathinc-cloud-${{ needs.build.outputs.version }}.tar.gz --api-key "${{ secrets.GALAXY_API_KEY }}"
-
   github-release:
     name: Create GitHub Release
     needs: build

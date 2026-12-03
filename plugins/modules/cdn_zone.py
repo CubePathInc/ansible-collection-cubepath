@@ -56,7 +56,7 @@ options:
                     - C(off) does nothing, C(log) counts what it would do without refusing anything,
                       C(challenge) answers a JavaScript challenge and C(block) answers 403.
                 type: str
-                choices: [off, log, challenge, block]
+                choices: ['off', log, challenge, block]
             ai_crawlers:
                 description: Whether the known AI crawlers are allowed or blocked.
                 type: str
@@ -69,7 +69,7 @@ options:
             - The challenge answers 503 to clients without JavaScript, such as API clients.
             - C(under_attack) is not a level, use the Under Attack settings of the zone.
         type: str
-        choices: [off, low, medium, high]
+        choices: ['off', low, medium, high]
         version_added: "2.1.0"
 '''
 

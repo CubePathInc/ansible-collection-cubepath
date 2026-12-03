@@ -50,8 +50,8 @@ options:
         type: dict
     action_config:
         description:
-            - Action configuration (dict) sent as C(action_config), for example C({block_ips: [203.0.113.7]}) for
-              C(firewall_ip) or C({skip: [bot_protection, reputation]}) for C(bypass).
+            - Action configuration (dict) sent as C(action_config). For example C(block_ips) for C(firewall_ip) or
+              C(skip) with C(bot_protection) and C(reputation) for C(bypass).
             - A rate limit takes C(requests), C(period), C(by) (ip, ip_path, net, asn, country, ja4, header, cookie,
               query), C(by_name), C(count_status), C(action) (block, challenge) and C(mitigation_timeout).
             - I(match_conditions) accept C(ja4), a list of JA4 TLS fingerprints.

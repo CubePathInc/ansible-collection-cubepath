@@ -4,15 +4,13 @@ Ansible collection for managing CubePath Cloud infrastructure resources includin
 
 ## Installation
 
-```bash
-ansible-galaxy collection install cubepathinc.cloud
-```
-
-Or install from source:
+Install the collection from this repository:
 
 ```bash
-ansible-galaxy collection install git+https://github.com/CubePathInc/cubepath.ansible.git
+ansible-galaxy collection install git+https://github.com/CubePathInc/ansible-collection-cubepath.git
 ```
+
+To pin a release, append its tag: `git+https://github.com/CubePathInc/ansible-collection-cubepath.git,v2.0.0`.
 
 ## Authentication
 

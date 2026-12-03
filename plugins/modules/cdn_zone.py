@@ -41,6 +41,36 @@ options:
     zone_uuid:
         description: Zone UUID for deletion or updates.
         type: str
+    bot_protection:
+        description:
+            - Bot protection of the zone. Only the keys you set change.
+            - The platform enables it per environment; the API refuses it (422) until it is available
+              (see C(bot_protection.available) and C(bot_protection.log_available) of the returned zone).
+            - C(challenge) and C(block) break clients that are not browsers (an API client gets a 503 or a 403),
+              so add a bypass rule with C(skip) C(bot_protection) for them.
+        type: dict
+        version_added: "2.1.0"
+        suboptions:
+            mode:
+                description:
+                    - C(off) does nothing, C(log) counts what it would do without refusing anything,
+                      C(challenge) answers a JavaScript challenge and C(block) answers 403.
+                type: str
+                choices: [off, log, challenge, block]
+            ai_crawlers:
+                description: Whether the known AI crawlers are allowed or blocked.
+                type: str
+                choices: [allow, block]
+    security_level:
+        description:
+            - Security level of the zone, the reputation lists the edge applies to every visitor.
+            - C(low) refuses the FireHOL level1 list, C(medium) adds a challenge for Tor exit nodes and known
+              offenders, C(high) adds a challenge for hosting networks.
+            - The challenge answers 503 to clients without JavaScript, such as API clients.
+            - C(under_attack) is not a level, use the Under Attack settings of the zone.
+        type: str
+        choices: [off, low, medium, high]
+        version_added: "2.1.0"
 '''
 
 EXAMPLES = r'''
@@ -49,6 +79,17 @@ EXAMPLES = r'''
     api_token: "{{ cubepath_token }}"
     name: my-cdn
     plan: cdn.starter
+    state: present
+
+- name: Challenge scripts and headless browsers, block AI crawlers and apply the medium security level
+  cubepathinc.cloud.cdn_zone:
+    api_token: "{{ cubepath_token }}"
+    name: my-cdn
+    plan: cdn.starter
+    bot_protection:
+      mode: challenge
+      ai_crawlers: block
+    security_level: medium
     state: present
 
 - name: Delete CDN zone
@@ -82,6 +123,20 @@ def find_cdn_zone(api, name):
     return None
 
 
+def protection_changes(module, existing):
+    """The bot_protection and security keys of the PATCH that differ from what the zone has."""
+    changes = {}
+    wanted = module.params.get('bot_protection') or {}
+    have = existing.get('bot_protection') or {}
+    bot = dict((k, v) for k, v in wanted.items() if v is not None and have.get(k) != v)
+    if bot:
+        changes['bot_protection'] = bot
+    level = module.params.get('security_level')
+    if level is not None and (existing.get('security') or {}).get('level') != level:
+        changes['security'] = {'level': level}
+    return changes
+
+
 def main():
     argument_spec = cubepath_argument_spec()
     argument_spec.update(
@@ -93,6 +148,11 @@ def main():
         certificate_uuid=dict(type='str'),
         project_id=dict(type='int'),
         zone_uuid=dict(type='str'),
+        bot_protection=dict(type='dict', options=dict(
+            mode=dict(type='str', choices=['off', 'log', 'challenge', 'block']),
+            ai_crawlers=dict(type='str', choices=['allow', 'block']),
+        )),
+        security_level=dict(type='str', choices=['off', 'low', 'medium', 'high']),
     )
 
     module = AnsibleModule(
@@ -115,6 +175,7 @@ def main():
                 val = module.params.get(field)
                 if val and existing.get(api_field) != val:
                     update_data[api_field] = val
+            update_data.update(protection_changes(module, existing))
             if update_data:
                 if module.check_mode:
                     module.exit_json(changed=True)
@@ -132,6 +193,10 @@ def main():
             data['project_id'] = module.params['project_id']
 
         result = api.post('/cdn/zones', data)
+        # Bot protection and the security level are set by an update, the creation does not take them.
+        changes = protection_changes(module, {})
+        if changes and result.get('uuid'):
+            api.patch('/cdn/zones/%s' % result['uuid'], changes)
         module.exit_json(changed=True, zone=result)
 
     elif state == 'absent':

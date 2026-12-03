@@ -25,10 +25,12 @@ options:
         description:
             - Extra information to return. Everything but C(plans) needs I(zone_uuid).
             - C(purges) lists the latest 20 cache purges with their progress per edge location.
+            - C(cache_limits) returns the limits of the cache of the zone and how much of them is used (set by the
+              CubePath team, null is no limit).
         type: list
         elements: str
         default: []
-        choices: [plans, origins, rules, waf_rules, purges, pricing]
+        choices: [plans, origins, rules, waf_rules, purges, pricing, cache_limits]
         version_added: "1.5.0"
     rule_uuid:
         description: UUID of an edge rule of I(zone_uuid) to return as RV(rule).
@@ -43,7 +45,7 @@ options:
         type: list
         elements: str
         choices: [summary, requests, bandwidth, cache, status-codes, top-urls, top-countries, top-asn,
-                  top-user-agents, blocked, pops, file-extensions]
+                  top-user-agents, blocked, pops, file-extensions, top-ja4]
         version_added: "1.5.0"
     metrics_minutes:
         description: Look-back window of the metrics in minutes.
@@ -98,6 +100,11 @@ rules:
     returned: when C(rules) is in I(gather)
     elements: dict
     version_added: "1.5.0"
+cache_limits:
+    description: Cache limits of I(zone_uuid) with their usage.
+    type: dict
+    returned: when C(cache_limits) is in I(gather)
+    version_added: "2.1.0"
 waf_rules:
     description: WAF rules of I(zone_uuid).
     type: list
@@ -152,6 +159,8 @@ def gather_extra(module, api, zone_uuid):
     for key, sub in (('origins', 'origins'), ('rules', 'rules'), ('waf_rules', 'waf-rules'), ('purges', 'purge-cache')):
         if key in gather:
             extra[key] = as_list(api.get('%s/%s' % (base, sub)), key)
+    if 'cache_limits' in gather:
+        extra['cache_limits'] = api.get('%s/cache-limits' % base)
     if 'pricing' in gather:
         extra['pricing'] = api.get('%s/pricing' % base)
     if module.params.get('rule_uuid'):
@@ -169,12 +178,12 @@ def main():
     argument_spec.update(
         name=dict(type='str'),
         zone_uuid=dict(type='str'),
-        gather=dict(type='list', elements='str', default=[], choices=['plans', 'origins', 'rules', 'waf_rules', 'purges', 'pricing']),
+        gather=dict(type='list', elements='str', default=[], choices=['plans', 'origins', 'rules', 'waf_rules', 'purges', 'pricing', 'cache_limits']),
         rule_uuid=dict(type='str'),
         waf_rule_uuid=dict(type='str'),
         metrics=dict(type='list', elements='str', choices=[
             'summary', 'requests', 'bandwidth', 'cache', 'status-codes', 'top-urls', 'top-countries', 'top-asn',
-            'top-user-agents', 'blocked', 'pops', 'file-extensions',
+            'top-user-agents', 'blocked', 'pops', 'file-extensions', 'top-ja4',
         ]),
         metrics_minutes=dict(type='int', default=60),
         metrics_filters=dict(type='dict'),

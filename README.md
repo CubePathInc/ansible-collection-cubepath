@@ -87,12 +87,12 @@ the API no longer knows server numbers, so a playbook that passes a number now f
 - `cubepathinc.cloud.loadbalancer_health_check` - Configure health checks
 
 ### CDN
-- `cubepathinc.cloud.cdn_zone` - Manage CDN zones
+- `cubepathinc.cloud.cdn_zone` - Manage CDN zones, including `bot_protection` (`mode`, `ai_crawlers`) and `security_level`
 - `cubepathinc.cloud.cdn_zone_info` - List CDN zones and plans; origins, rules, WAF rules, purges, pricing and metrics of a zone
 - `cubepathinc.cloud.cdn_zone_action` - Request SSL, move, purge cache, rotate the Token Auth secret, sign URLs
 - `cubepathinc.cloud.cdn_origin` - Manage CDN origins, including TCP or HTTP health checks (`health_check_type`, `health_check_method`, `health_check_expected_status`, `health_check_interval`, `health_check_threshold`); the returned origin carries `health_status`, `health_detail` and `health_changed_at`
 - `cubepathinc.cloud.cdn_rule` - Manage CDN edge rules
-- `cubepathinc.cloud.cdn_waf_rule` - Manage CDN WAF rules
+- `cubepathinc.cloud.cdn_waf_rule` - Manage CDN WAF rules; firewall rules take an `action` (`block`, `challenge`, `allow`), and `action_config` carries bypass `skip` values (`bot_protection`, `reputation`) and rate limit fields
 
 ### Object Storage
 - `cubepathinc.cloud.object_storage_bucket` - Manage S3 compatible buckets, their tags (`tags`, `purge_tags`) and Object Lock (`object_lock`, `object_lock_default`, `accept_object_lock_terms`; `bypass_governance` on a forced delete)

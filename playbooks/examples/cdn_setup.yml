@@ -12,6 +12,11 @@
         name: my-cdn
         plan: cdn.starter
         custom_domain: cdn.example.com
+        # Both need the platform to have them enabled; the API answers 422 until then.
+        bot_protection:
+          mode: challenge
+          ai_crawlers: block
+        security_level: medium
         state: present
       register: cdn
 
@@ -39,4 +44,27 @@
           cache_ttl: 86400
         match_conditions:
           path_pattern: "*.css,*.js,*.png,*.jpg"
+        state: present
+
+    - name: Challenge a hosting network instead of blocking it
+      cubepathinc.cloud.cdn_waf_rule:
+        api_token: "{{ cubepath_token }}"
+        zone_uuid: "{{ cdn.zone.uuid }}"
+        name: challenge-hosting
+        rule_type: firewall_asn
+        action: challenge
+        action_config:
+          block_asns: [14061]
+        state: present
+
+    - name: Let API clients through the bot protection and the security level
+      cubepathinc.cloud.cdn_waf_rule:
+        api_token: "{{ cubepath_token }}"
+        zone_uuid: "{{ cdn.zone.uuid }}"
+        name: api-clients
+        rule_type: bypass
+        action_config:
+          skip: [bot_protection, reputation]
+        match_conditions:
+          user_agent: "my-api-client/*"
         state: present

@@ -7,7 +7,7 @@ DOCUMENTATION = r'''
 module: managed_database_info
 short_description: Get Managed Database information from CubePath Cloud
 description:
-    - List managed databases and the plan catalog, or read one database in detail with its logical
+    - List managed databases, the engines and the plan catalog, or read one database in detail with its logical
       databases, users, configuration, connection credentials and metrics.
 version_added: "1.5.0"
 author: CubePath (@cubepath)
@@ -17,21 +17,23 @@ options:
     managed_database:
         description:
             - Name or UUID of one managed database, returned in detail as RV(managed_database).
-            - Required for every I(gather) item except C(plans).
+            - Required for every I(gather) item except C(plans) and C(engines).
         type: str
     gather:
         description:
             - Extra information to return.
-            - C(credentials) returns the admin user and password, and is only available while the database
-              is active.
+            - C(credentials) returns the admin user and password and every address a client connects to
+              (C(endpoints)) with the client settings that are not an address (C(connection_options)), and is
+              only available while the database is active.
+            - C(engines) returns the engines with their versions, numbers of nodes and features.
         type: list
         elements: str
         default: []
-        choices: [plans, databases, users, config, credentials, metrics]
+        choices: [plans, engines, databases, users, topics, acls, config, credentials, metrics]
     engine:
         description: Only plans of this engine.
         type: str
-        choices: [mysql, postgresql, valkey]
+        choices: [mysql, postgresql, valkey, clickhouse, kafka]
     metrics:
         description: Metrics to return with C(metrics) in I(gather). All of them by default.
         type: list
@@ -50,6 +52,13 @@ EXAMPLES = r'''
     gather: [plans]
     engine: mysql
   register: dbs
+
+- name: Topics and rules of a Kafka database
+  cubepathinc.cloud.managed_database_info:
+    api_token: "{{ cubepath_token }}"
+    managed_database: events
+    gather: [topics, acls]
+  register: kafka
 
 - name: Connection details of one database
   cubepathinc.cloud.managed_database_info:
@@ -70,6 +79,11 @@ managed_database:
     description: Detail of the database given in I(managed_database).
     type: dict
     returned: when I(managed_database) is set
+engines:
+    description: Engines with their versions, numbers of nodes, endpoints and features.
+    type: list
+    elements: dict
+    returned: when C(engines) is in I(gather)
 plans:
     description: Plans grouped by location, each with its per-node size and hourly price.
     type: list
@@ -85,12 +99,22 @@ users:
     type: list
     elements: dict
     returned: when C(users) is in I(gather)
+topics:
+    description: Topics of an Apache Kafka managed database.
+    type: list
+    elements: dict
+    returned: when C(topics) is in I(gather)
+acls:
+    description: Access rules of an Apache Kafka managed database.
+    type: list
+    elements: dict
+    returned: when C(acls) is in I(gather)
 config:
     description: Tunable configuration parameters of the engine with their type, bounds and default.
     type: dict
     returned: when C(config) is in I(gather)
 credentials:
-    description: Admin connection details (C(host), C(port), C(username), C(password), C(uri)).
+    description: Admin connection details (C(host), C(port), C(username), C(password), C(uri), C(endpoints), C(connection_options)).
     type: dict
     returned: when C(credentials) is in I(gather)
 metrics:
@@ -101,6 +125,7 @@ metrics:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_managed_database import list_instances, list_plans
 
 
@@ -109,8 +134,9 @@ def main():
     argument_spec.update(
         managed_database=dict(type='str'),
         gather=dict(type='list', elements='str', default=[],
-                    choices=['plans', 'databases', 'users', 'config', 'credentials', 'metrics']),
-        engine=dict(type='str', choices=['mysql', 'postgresql', 'valkey']),
+                    choices=['plans', 'engines', 'databases', 'users', 'topics', 'acls', 'config',
+                             'credentials', 'metrics']),
+        engine=dict(type='str', choices=['mysql', 'postgresql', 'valkey', 'clickhouse', 'kafka']),
         metrics=dict(type='list', elements='str', choices=['connections', 'cpu', 'memory', 'replication_lag']),
         time_range=dict(type='str', default='1h'),
     )
@@ -124,8 +150,11 @@ def main():
     if 'plans' in gather:
         result['plans'] = list_plans(api, module.params.get('engine'))
 
+    if 'engines' in gather:
+        result['engines'] = as_list(api.get('/managed-databases/engines'))
+
     ref = module.params.get('managed_database')
-    per_instance = [g for g in gather if g != 'plans']
+    per_instance = [g for g in gather if g not in ('plans', 'engines')]
     if per_instance and not ref:
         module.fail_json(msg='managed_database is required to gather %s' % ', '.join(per_instance))
     if ref:
@@ -138,6 +167,10 @@ def main():
             result['databases'] = api.get('%s/databases' % base)
         if 'users' in gather:
             result['users'] = api.get('%s/users' % base)
+        if 'topics' in gather:
+            result['topics'] = api.get('%s/topics' % base)
+        if 'acls' in gather:
+            result['acls'] = api.get('%s/acls' % base)
         if 'config' in gather:
             result['config'] = api.get('%s/config' % base)
         if 'credentials' in gather:

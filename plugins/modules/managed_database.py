@@ -7,11 +7,11 @@ DOCUMENTATION = r'''
 module: managed_database
 short_description: Manage Managed Databases on CubePath Cloud
 description:
-    - Create, update, scale or delete fully managed MySQL, PostgreSQL and Valkey databases on CubePath Cloud.
+    - Create, update, scale or delete fully managed MySQL, PostgreSQL, Valkey, ClickHouse and Apache Kafka databases on CubePath Cloud.
     - The module finds an existing database by I(name), which is unique in the organization.
     - Provisioning and scaling are asynchronous. By default the module waits until the database is
       C(active), or gone when I(state=absent).
-    - On an existing database, I(label), the backup policy and I(protected) are updated in place, and a
+    - On an existing database, I(label), the backup policy, I(allowed_cidrs) and I(protected) are updated in place, and a
       different I(replicas) or I(plan) scales it (one change at a time, waiting in between).
       I(engine), I(version) and I(topology) cannot be changed after creation.
 version_added: "1.5.0"
@@ -35,7 +35,7 @@ options:
     engine:
         description: Database engine. Required to create the database.
         type: str
-        choices: [mysql, postgresql, valkey]
+        choices: [mysql, postgresql, valkey, clickhouse, kafka]
     version:
         description:
             - Engine version, for example C(8.0.39) for MySQL. Required to create the database.
@@ -55,7 +55,8 @@ options:
     replicas:
         description:
             - Number of nodes. Defaults to the API default (3) on create.
-            - MySQL needs at least 3, PostgreSQL and Valkey at least 2, and the plan sets the maximum.
+            - The engine sets the numbers of nodes it accepts (list them with M(cubepathinc.cloud.managed_database_info)
+              and C(engines)) and the plan sets the maximum.
             - On an existing database, a different value scales it horizontally.
         type: int
     topology:
@@ -73,6 +74,19 @@ options:
     backup_retention_days:
         description: Days to keep backups (1-365).
         type: int
+    allowed_cidrs:
+        description:
+            - Networks that can connect to the database, IPv4 or IPv6 CIDR, at most 32. Private, loopback, link-local
+              and carrier-grade NAT ranges are refused.
+            - An empty list opens the database to any address. Not changed when omitted.
+        type: list
+        elements: str
+    confirm_data_redundancy_loss:
+        description:
+            - Needed to lower I(replicas) of an engine that keeps topics, Apache Kafka, because every topic is left
+              with a single copy of its data.
+        type: bool
+        default: false
     protected:
         description:
             - Deletion protection. A protected database cannot be deleted.
@@ -106,6 +120,16 @@ EXAMPLES = r'''
     protected: true
   register: db
 
+- name: Create a ClickHouse database reachable only from the office
+  cubepathinc.cloud.managed_database:
+    api_token: "{{ cubepath_token }}"
+    name: analytics
+    project_id: 12
+    engine: clickhouse
+    version: "{{ clickhouse_version }}"
+    plan: "{{ clickhouse_plan }}"
+    allowed_cidrs: [203.0.113.0/24]
+
 - name: Scale it to 5 nodes
   cubepathinc.cloud.managed_database:
     api_token: "{{ cubepath_token }}"
@@ -127,6 +151,8 @@ managed_database:
     returned: when I(state=present)
 '''
 
+import ipaddress
+
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import wait_for
@@ -136,6 +162,17 @@ from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_managed
 OPERABLE = ('active', 'degraded')
 # Statuses that settle by themselves; the module waits them out before acting.
 TRANSIENT = ('provisioning', 'updating', 'scaling', 'backing_up', 'restoring')
+
+
+def normalize_cidrs(module, values):
+    """The networks as the API keeps them (a host is a /32, host bits are cleared), sorted."""
+    out = set()
+    for value in values:
+        try:
+            out.add(str(ipaddress.ip_network(value.strip(), strict=False)))
+        except ValueError:
+            module.fail_json(msg='%s is not an IPv4 or IPv6 network' % value)
+    return sorted(out)
 
 
 class Runner(object):
@@ -192,6 +229,8 @@ class Runner(object):
         }
         if p.get('replicas') is not None:
             data['replicas'] = p['replicas']
+        if p.get('allowed_cidrs'):
+            data['allowed_cidrs'] = p['allowed_cidrs']
         if p.get('topology'):
             data['topology'] = p['topology']
         if p.get('backup_schedule') and p.get('backup_enabled') is not False:
@@ -218,6 +257,10 @@ class Runner(object):
             backup['retention_days'] = p['backup_retention_days']
         if backup:
             update['backup'] = backup
+        if p.get('allowed_cidrs') is not None:
+            wanted = normalize_cidrs(module, p['allowed_cidrs']) or None
+            if wanted != (sorted(current['allowed_cidrs']) if current.get('allowed_cidrs') else None):
+                update['allowed_cidrs'] = wanted
         if update:
             if module.check_mode:
                 module.exit_json(changed=True, managed_database=current)
@@ -240,6 +283,8 @@ class Runner(object):
                 scales.append({'plan_uuid': plan['uuid']})
         if p.get('replicas') is not None and p['replicas'] != current.get('replicas'):
             scales.append({'replicas': p['replicas']})
+            if p['replicas'] < (current.get('replicas') or 0) and p.get('confirm_data_redundancy_loss'):
+                scales[-1]['confirm_data_redundancy_loss'] = True
         for i, scale in enumerate(scales):
             if module.check_mode:
                 module.exit_json(changed=True, managed_database=current)
@@ -258,7 +303,7 @@ def main():
         state=dict(type='str', default='present', choices=['present', 'absent']),
         name=dict(type='str', required=True),
         project_id=dict(type='int'),
-        engine=dict(type='str', choices=['mysql', 'postgresql', 'valkey']),
+        engine=dict(type='str', choices=['mysql', 'postgresql', 'valkey', 'clickhouse', 'kafka']),
         version=dict(type='str'),
         plan=dict(type='str'),
         location=dict(type='str'),
@@ -268,6 +313,8 @@ def main():
         backup_enabled=dict(type='bool'),
         backup_schedule=dict(type='str'),
         backup_retention_days=dict(type='int'),
+        allowed_cidrs=dict(type='list', elements='str'),
+        confirm_data_redundancy_loss=dict(type='bool', default=False),
         protected=dict(type='bool'),
         wait=dict(type='bool', default=True),
         wait_timeout=dict(type='int', default=3600),

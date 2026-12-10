@@ -3,7 +3,8 @@ from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 
 from ansible_collections.cubepathinc.cloud.plugins.modules import (
-    managed_database, managed_database_action, managed_database_db, managed_database_user,
+    managed_database, managed_database_acl, managed_database_action, managed_database_db, managed_database_topic,
+    managed_database_user,
 )
 
 PLANS = [
@@ -99,3 +100,228 @@ def test_configure_sends_params(run):
     }, {('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}]})
     assert status == 'exit'
     assert api.writes() == [('PATCH', '/managed-databases/md-1/config', {'params': {'max_connections': 500}}, None)]
+
+
+KAFKA = {'uuid': 'md-k', 'name': 'events', 'engine': 'kafka', 'status': 'active'}
+TOPIC = {'uuid': 't-1', 'name': 'orders', 'partitions': 6, 'retention_ms': 604800000, 'retention_bytes': None,
+         'cleanup_policy': 'delete', 'max_message_bytes': None, 'status': 'active'}
+
+
+def test_topic_create_sends_only_the_given_settings(run):
+    status, result, api = run(managed_database_topic, {
+        'managed_database': 'events', 'name': 'orders', 'partitions': 6, 'retention_ms': 604800000,
+    }, {
+        ('GET', '/managed-databases/'): [KAFKA],
+        ('GET', '/managed-databases/md-k/topics'): ([], [dict(TOPIC, status='pending')], [TOPIC]),
+    })
+    assert status == 'exit' and result['changed'] and result['topic']['status'] == 'active'
+    assert api.writes() == [('POST', '/managed-databases/md-k/topics',
+                             {'name': 'orders', 'partitions': 6, 'retention_ms': 604800000}, None)]
+
+
+def test_topic_create_needs_partitions(run):
+    status, result, api = run(managed_database_topic, {'managed_database': 'events', 'name': 'orders'}, {
+        ('GET', '/managed-databases/'): [KAFKA], ('GET', '/managed-databases/md-k/topics'): [],
+    })
+    assert status == 'fail' and 'partitions' in result['msg']
+    assert api.writes() == []
+
+
+def test_topic_unchanged_is_idempotent(run):
+    status, result, api = run(managed_database_topic, {
+        'managed_database': 'events', 'name': 'orders', 'partitions': 6, 'cleanup_policy': 'delete',
+    }, {('GET', '/managed-databases/'): [KAFKA], ('GET', '/managed-databases/md-k/topics'): [TOPIC]})
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_topic_grows_partitions_and_changes_retention(run):
+    status, result, api = run(managed_database_topic, {
+        'managed_database': 'events', 'name': 'orders', 'partitions': 12, 'retention_ms': 3600000,
+    }, {('GET', '/managed-databases/'): [KAFKA], ('GET', '/managed-databases/md-k/topics'): [TOPIC]})
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-k/topics/t-1', {'partitions': 12, 'retention_ms': 3600000}, None)]
+
+
+def test_topic_partitions_never_shrink(run):
+    status, result, api = run(managed_database_topic, {'managed_database': 'events', 'name': 'orders', 'partitions': 3}, {
+        ('GET', '/managed-databases/'): [KAFKA], ('GET', '/managed-databases/md-k/topics'): [TOPIC],
+    })
+    assert status == 'fail' and 'only grow' in result['msg']
+    assert api.writes() == []
+
+
+def test_topic_absent_waits_until_gone(run):
+    status, result, api = run(managed_database_topic, {'managed_database': 'events', 'name': 'orders', 'state': 'absent'}, {
+        ('GET', '/managed-databases/'): [KAFKA],
+        ('GET', '/managed-databases/md-k/topics'): ([TOPIC], [dict(TOPIC, status='deleting')], []),
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('DELETE', '/managed-databases/md-k/topics/t-1', None, None)]
+
+
+def test_topic_check_mode_writes_nothing(run):
+    status, result, api = run(managed_database_topic, {
+        'managed_database': 'events', 'name': 'orders', 'partitions': 6, '_ansible_check_mode': True,
+    }, {('GET', '/managed-databases/'): [KAFKA], ('GET', '/managed-databases/md-k/topics'): []})
+    assert status == 'exit' and result['changed']
+    assert api.writes() == []
+
+
+USERS = [{'uuid': 'u-1', 'username': 'billing', 'status': 'active'}]
+RULE = {'uuid': 'a-1', 'user_uuid': 'u-1', 'role': 'consumer', 'topic_pattern_type': 'literal',
+        'topic_pattern': 'orders', 'group_pattern_type': None, 'group_pattern': None, 'status': 'active'}
+
+
+def test_acl_create_with_groups(run):
+    status, result, api = run(managed_database_acl, {
+        'managed_database': 'events', 'user': 'billing', 'role': 'consumer', 'topic_pattern': 'orders',
+        'group_pattern_type': 'prefixed', 'group_pattern': 'billing-',
+    }, {
+        ('GET', '/managed-databases/'): [KAFKA],
+        ('GET', '/managed-databases/md-k/users'): USERS,
+        ('GET', '/managed-databases/md-k/acls'): ([], [dict(RULE, group_pattern_type='prefixed', group_pattern='billing-')]),
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('POST', '/managed-databases/md-k/acls', {
+        'user_uuid': 'u-1', 'role': 'consumer', 'topic_pattern_type': 'literal', 'topic_pattern': 'orders',
+        'group_pattern_type': 'prefixed', 'group_pattern': 'billing-',
+    }, None)]
+
+
+def test_acl_existing_rule_is_left_alone(run):
+    status, result, api = run(managed_database_acl, {
+        'managed_database': 'events', 'user': 'u-1', 'role': 'consumer', 'topic_pattern': 'orders',
+        'group_pattern_type': 'literal', 'group_pattern': 'orders',
+    }, {
+        ('GET', '/managed-databases/'): [KAFKA],
+        ('GET', '/managed-databases/md-k/users'): USERS,
+        ('GET', '/managed-databases/md-k/acls'): [RULE],
+    })
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_acl_other_groups_on_an_existing_rule_fail(run):
+    status, result, api = run(managed_database_acl, {
+        'managed_database': 'events', 'user': 'billing', 'role': 'consumer', 'topic_pattern': 'orders',
+        'group_pattern_type': 'prefixed', 'group_pattern': 'billing-',
+    }, {
+        ('GET', '/managed-databases/'): [KAFKA],
+        ('GET', '/managed-databases/md-k/users'): USERS,
+        ('GET', '/managed-databases/md-k/acls'): [RULE],
+    })
+    assert status == 'fail' and 'delete it' in result['msg']
+    assert api.writes() == []
+
+
+def test_acl_absent(run):
+    status, result, api = run(managed_database_acl, {
+        'managed_database': 'events', 'user': 'billing', 'role': 'consumer', 'topic_pattern': 'orders', 'state': 'absent',
+    }, {
+        ('GET', '/managed-databases/'): [KAFKA],
+        ('GET', '/managed-databases/md-k/users'): USERS,
+        ('GET', '/managed-databases/md-k/acls'): ([RULE], []),
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('DELETE', '/managed-databases/md-k/acls/a-1', None, None)]
+
+
+def test_acl_unknown_user_fails(run):
+    status, result, api = run(managed_database_acl, {
+        'managed_database': 'events', 'user': 'nobody', 'role': 'producer', 'topic_pattern': '*',
+    }, {('GET', '/managed-databases/'): [KAFKA], ('GET', '/managed-databases/md-k/users'): USERS})
+    assert status == 'fail' and 'not found' in result['msg']
+
+
+CH_USER = {'uuid': 'u-2', 'username': 'reporting', 'status': 'active', 'access_level': 'write', 'database_scope': None}
+
+
+def test_user_create_sends_level_and_scope(run):
+    status, result, api = run(managed_database_user, {
+        'managed_database': 'app-db', 'username': 'reporting', 'access_level': 'read',
+        'database_scope': ['events', 'sessions'], 'wait': False,
+    }, {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1/users'): ([], [CH_USER]),
+        ('POST', '/managed-databases/md-1/users'): {'uuid': 'u-2', 'password': 'x'},
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('POST', '/managed-databases/md-1/users', {
+        'username': 'reporting', 'access_level': 'read', 'database_scope': ['events', 'sessions'],
+    }, None)]
+
+
+def test_user_level_and_scope_are_updated_in_place(run):
+    status, result, api = run(managed_database_user, {
+        'managed_database': 'app-db', 'username': 'reporting', 'access_level': 'read', 'database_scope': [],
+    }, {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1/users'): [dict(CH_USER, database_scope=['events'])],
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1/users/u-2', {
+        'access_level': 'read', 'database_scope': None}, None)]
+
+
+def test_user_unchanged_level_is_idempotent(run):
+    status, result, api = run(managed_database_user, {
+        'managed_database': 'app-db', 'username': 'reporting', 'access_level': 'write', 'database_scope': [],
+    }, {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1/users'): [CH_USER],
+    })
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_allowed_cidrs_are_normalized_and_compared(run):
+    current = dict(ACTIVE, allowed_cidrs=['203.0.113.0/24', '198.51.100.7/32'])
+    routes = {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1'): current,
+    }
+    status, result, api = run(managed_database, {
+        'name': 'app-db', 'allowed_cidrs': ['203.0.113.9/24', '198.51.100.7'],
+    }, routes)
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidrs': ['192.0.2.1']}, routes)
+    assert result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidrs': ['192.0.2.1/32']}, None)]
+
+
+def test_empty_allowed_cidrs_opens_the_database(run):
+    routes = {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1'): dict(ACTIVE, allowed_cidrs=['203.0.113.0/24']),
+    }
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidrs': []}, routes)
+    assert result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidrs': None}, None)]
+
+
+def test_create_sends_allowed_cidrs(run):
+    status, result, api = run(managed_database, {
+        'name': 'ch', 'project_id': 1, 'engine': 'clickhouse', 'version': '1', 'plan': 'p-ch',
+        'allowed_cidrs': ['203.0.113.0/24'], 'wait': False,
+    }, {
+        ('GET', '/managed-databases/'): ([], [{'uuid': 'md-1', 'name': 'ch'}]),
+        ('GET', '/managed-database-plans/'): [{'location_name': 'eu-bcn-1', 'plans': [{'uuid': 'p-ch', 'name': 'ch.small'}]}],
+        ('GET', '/managed-databases/md-1'): dict(ACTIVE, status='provisioning', plan={'uuid': 'p-ch'}, allowed_cidrs=['203.0.113.0/24']),
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes()[0][2]['allowed_cidrs'] == ['203.0.113.0/24']
+
+
+def test_scale_down_confirmation_is_sent(run):
+    status, result, api = run(managed_database, {
+        'name': 'events', 'replicas': 1, 'confirm_data_redundancy_loss': True, 'wait': False,
+    }, {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-k', 'name': 'events'}],
+        ('GET', '/managed-databases/md-k'): dict(KAFKA, replicas=3, plan={'uuid': 'p'}),
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('POST', '/managed-databases/md-k/scale',
+                             {'replicas': 1, 'confirm_data_redundancy_loss': True}, None)]

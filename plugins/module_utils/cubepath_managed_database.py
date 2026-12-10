@@ -44,3 +44,11 @@ def resolve_plan(module, api, ref, engine=None, location=None):
         module.fail_json(msg='Plan %s exists in several locations (%s); set location' % (
             ref, ', '.join(sorted(m['location_name'] for m in matches))))
     return matches[0]
+
+
+def find_user(module, api, md_uuid, ref):
+    """Return the user of the instance named by username or UUID, or fail."""
+    for user in as_list(api.get('/managed-databases/%s/users' % md_uuid)):
+        if ref in (user.get('username'), user.get('uuid')):
+            return user
+    module.fail_json(msg='User %s not found in the managed database' % ref)

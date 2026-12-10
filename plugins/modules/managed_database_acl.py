@@ -34,7 +34,10 @@ options:
     role:
         description:
             - C(producer) writes, C(consumer) reads and uses its groups, C(producer_consumer) does both and
-              C(admin) also creates, changes and deletes the topics it matches.
+              C(admin) also reads the configuration of the topics it matches and deletes their consumer groups.
+            - No role creates, changes or deletes topics through the rule, the M(cubepathinc.cloud.managed_database_topic)
+              module does. With I(topic_pattern_type=prefixed) every role but C(consumer) can also create topics under the
+              prefix with its own Kafka client.
         type: str
         required: true
         choices: [producer, consumer, producer_consumer, admin]

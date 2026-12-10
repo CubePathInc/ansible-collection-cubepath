@@ -292,14 +292,38 @@ def test_allowed_cidrs_are_normalized_and_compared(run):
     assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidrs': ['192.0.2.1/32']}, None)]
 
 
-def test_empty_allowed_cidrs_opens_the_database(run):
+def test_empty_allowed_cidrs_is_refused_and_opens_nothing(run):
     routes = {
         ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
         ('GET', '/managed-databases/md-1'): dict(ACTIVE, allowed_cidrs=['203.0.113.0/24']),
     }
     status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidrs': []}, routes)
+    assert status == 'fail' and 'open_to_any_address' in result['msg']
+    assert api.writes() == []
+
+
+def test_open_to_any_address_removes_the_allowed_networks(run):
+    routes = {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1'): dict(ACTIVE, allowed_cidrs=['203.0.113.0/24']),
+    }
+    status, result, api = run(managed_database, {'name': 'app-db', 'open_to_any_address': True}, routes)
     assert result['changed']
     assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidrs': None}, None)]
+
+    routes[('GET', '/managed-databases/md-1')] = dict(ACTIVE, allowed_cidrs=None)
+    status, result, api = run(managed_database, {'name': 'app-db', 'open_to_any_address': True}, routes)
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_open_to_any_address_cannot_go_with_allowed_cidrs(run):
+    routes = {('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}]}
+    status, result, api = run(
+        managed_database, {'name': 'app-db', 'allowed_cidrs': ['192.0.2.1'], 'open_to_any_address': True}, routes
+    )
+    assert status == 'fail' and 'mutually exclusive' in result['msg']
+    assert api.writes() == []
 
 
 def test_create_sends_allowed_cidrs(run):

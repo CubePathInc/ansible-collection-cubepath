@@ -78,9 +78,16 @@ options:
         description:
             - Networks that can connect to the database, IPv4 or IPv6 CIDR, at most 32. Private, loopback, link-local
               and carrier-grade NAT ranges are refused.
-            - An empty list opens the database to any address. Not changed when omitted.
+            - It must not be empty. To open the database to any address use I(open_to_any_address). Not changed when
+              omitted.
         type: list
         elements: str
+    open_to_any_address:
+        description:
+            - When C(true) the database accepts connections from any address (the I(allowed_cidrs) are removed).
+            - Not changed when omitted or C(false). It cannot be combined with I(allowed_cidrs).
+        type: bool
+        version_added: "2.1.0"
     confirm_data_redundancy_loss:
         description:
             - Needed to lower I(replicas) of an engine that keeps topics, Apache Kafka, because every topic is left
@@ -166,6 +173,8 @@ TRANSIENT = ('provisioning', 'updating', 'scaling', 'backing_up', 'restoring')
 
 def normalize_cidrs(module, values):
     """The networks as the API keeps them (a host is a /32, host bits are cleared), sorted."""
+    if not values:
+        module.fail_json(msg='allowed_cidrs must not be empty: use open_to_any_address=true to open the database to any address')
     out = set()
     for value in values:
         try:
@@ -229,8 +238,8 @@ class Runner(object):
         }
         if p.get('replicas') is not None:
             data['replicas'] = p['replicas']
-        if p.get('allowed_cidrs'):
-            data['allowed_cidrs'] = p['allowed_cidrs']
+        if p.get('allowed_cidrs') is not None:
+            data['allowed_cidrs'] = normalize_cidrs(module, p['allowed_cidrs'])
         if p.get('topology'):
             data['topology'] = p['topology']
         if p.get('backup_schedule') and p.get('backup_enabled') is not False:
@@ -258,9 +267,11 @@ class Runner(object):
         if backup:
             update['backup'] = backup
         if p.get('allowed_cidrs') is not None:
-            wanted = normalize_cidrs(module, p['allowed_cidrs']) or None
-            if wanted != (sorted(current['allowed_cidrs']) if current.get('allowed_cidrs') else None):
+            wanted = normalize_cidrs(module, p['allowed_cidrs'])
+            if wanted != sorted(current.get('allowed_cidrs') or []):
                 update['allowed_cidrs'] = wanted
+        elif p.get('open_to_any_address') and current.get('allowed_cidrs'):
+            update['allowed_cidrs'] = None
         if update:
             if module.check_mode:
                 module.exit_json(changed=True, managed_database=current)
@@ -314,12 +325,17 @@ def main():
         backup_schedule=dict(type='str'),
         backup_retention_days=dict(type='int'),
         allowed_cidrs=dict(type='list', elements='str'),
+        open_to_any_address=dict(type='bool'),
         confirm_data_redundancy_loss=dict(type='bool', default=False),
         protected=dict(type='bool'),
         wait=dict(type='bool', default=True),
         wait_timeout=dict(type='int', default=3600),
     )
-    module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=True)
+    module = AnsibleModule(
+        argument_spec=argument_spec,
+        mutually_exclusive=[('allowed_cidrs', 'open_to_any_address')],
+        supports_check_mode=True,
+    )
     runner = Runner(module, CubePathAPI(module))
 
     md = find_instance(runner.api, module.params['name'])

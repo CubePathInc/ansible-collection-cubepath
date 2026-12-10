@@ -42,7 +42,8 @@ options:
         choices: [read, write, admin]
     database_scope:
         description:
-            - Names of the logical databases the user can reach, for engines that have them (ClickHouse).
+            - Names of the logical databases the user can reach. Only ClickHouse has them, MySQL, PostgreSQL, Valkey and
+              Apache Kafka refuse it.
             - An empty list gives the user every database of the instance. Not changed when omitted.
         type: list
         elements: str

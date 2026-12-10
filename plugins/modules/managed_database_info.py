@@ -116,7 +116,9 @@ config:
     type: dict
     returned: when C(config) is in I(gather)
 credentials:
-    description: Admin connection details (C(host), C(port), C(username), C(password), C(uri), C(endpoints), C(connection_options) and C(schema_registry_url), the https URL of the Schema Registry of an Apache Kafka database, C(null) otherwise).
+    description:
+      - Admin connection details (C(host), C(port), C(username), C(password), C(uri), C(endpoints), C(connection_options)
+        and C(schema_registry_url), the https URL of the Schema Registry of an Apache Kafka database, C(null) otherwise).
     type: dict
     returned: when C(credentials) is in I(gather)
 metrics:

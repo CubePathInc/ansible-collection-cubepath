@@ -52,11 +52,13 @@ the API no longer knows server numbers, so a playbook that passes a number now f
 - `cubepathinc.cloud.kubernetes_info` - List clusters, versions, plans and addons; kubeconfig and metrics
 
 ### Managed Databases
-- `cubepathinc.cloud.managed_database` - Manage MySQL, PostgreSQL and Valkey databases (create, scale, protect, delete)
+- `cubepathinc.cloud.managed_database` - Manage MySQL, PostgreSQL, Valkey, ClickHouse and Apache Kafka databases (create, scale, allowed networks, protect, delete)
 - `cubepathinc.cloud.managed_database_db` - Manage logical databases
-- `cubepathinc.cloud.managed_database_user` - Manage database users (the password is returned only on create)
+- `cubepathinc.cloud.managed_database_user` - Manage database users, their access level and databases (the password is returned only on create)
+- `cubepathinc.cloud.managed_database_topic` - Manage Apache Kafka topics
+- `cubepathinc.cloud.managed_database_acl` - Manage Apache Kafka access rules
 - `cubepathinc.cloud.managed_database_action` - Rotate the admin password or change configuration parameters
-- `cubepathinc.cloud.managed_database_info` - List databases and plans; credentials, config and metrics of one
+- `cubepathinc.cloud.managed_database_info` - List databases, engines and plans; credentials with their endpoints, topics, rules, config and metrics of one
 
 ### Networking
 - `cubepathinc.cloud.network` - Manage private networks

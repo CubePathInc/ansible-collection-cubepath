@@ -58,7 +58,7 @@ the API no longer knows server numbers, so a playbook that passes a number now f
 - `cubepathinc.cloud.managed_database_topic` - Manage Apache Kafka topics
 - `cubepathinc.cloud.managed_database_acl` - Manage Apache Kafka access rules
 - `cubepathinc.cloud.managed_database_action` - Rotate the admin password or change configuration parameters
-- `cubepathinc.cloud.managed_database_info` - List databases, engines and plans; credentials with their endpoints, topics, rules, config and metrics of one
+- `cubepathinc.cloud.managed_database_info` - List databases, engines and plans; credentials with their endpoints (and the Schema Registry URL of an Apache Kafka database), topics, rules, config and metrics of one
 
 ### Networking
 - `cubepathinc.cloud.network` - Manage private networks

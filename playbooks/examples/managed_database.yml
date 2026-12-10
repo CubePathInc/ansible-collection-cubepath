@@ -16,6 +16,8 @@
         plan: mysql.micro
         location: eu-bcn-1
         replicas: 3
+        backup_hour_utc: 3
+        backup_retention_days: 14
         protected: true
         state: present
       register: db

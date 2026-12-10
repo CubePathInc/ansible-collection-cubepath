@@ -12,23 +12,23 @@ PLANS = [
     {'location_name': 'us-mia-1', 'plans': [{'uuid': 'p-mia', 'name': 'mysql.micro', 'engine': 'mysql'}]},
 ]
 ACTIVE = {'uuid': 'md-1', 'name': 'app-db', 'engine': 'mysql', 'status': 'active', 'replicas': 3,
-          'protected': False, 'label': None, 'plan': {'uuid': 'p-bcn'}, 'backup_enabled': False,
-          'backup_schedule_cron': None, 'backup_retention_days': 7}
+          'protected': False, 'label': None, 'plan': {'uuid': 'p-bcn'}, 'backup_enabled': True,
+          'backup_schedule_cron': '0 4 * * *', 'backup_hour_utc': 4, 'backup_retention_days': 7}
 
 
 def test_create_resolves_the_plan_of_the_location(run):
     status, result, api = run(managed_database, {
         'name': 'app-db', 'project_id': 882, 'engine': 'mysql', 'version': '8.0.39', 'plan': 'mysql.micro',
-        'location': 'eu-bcn-1', 'replicas': 3, 'backup_schedule': '0 3 * * *', 'wait': False,
+        'location': 'eu-bcn-1', 'replicas': 3, 'backup_hour_utc': 3, 'backup_retention_days': 14, 'wait': False,
     }, {
         ('GET', '/managed-databases/'): ([], [{'uuid': 'md-1', 'name': 'app-db'}]),
         ('GET', '/managed-database-plans/'): PLANS,
-        ('GET', '/managed-databases/md-1'): dict(ACTIVE, status='provisioning', backup_enabled=True, backup_schedule_cron='0 3 * * *'),
+        ('GET', '/managed-databases/md-1'): dict(ACTIVE, status='provisioning', backup_hour_utc=3, backup_retention_days=14),
     })
     assert status == 'exit' and result['changed']
     assert api.writes() == [('POST', '/managed-databases/', {
         'project_id': 882, 'name': 'app-db', 'engine': 'mysql', 'version': '8.0.39', 'plan_uuid': 'p-bcn',
-        'replicas': 3, 'backup': {'schedule_cron': '0 3 * * *'},
+        'replicas': 3, 'backup': {'hour_utc': 3, 'retention_days': 14},
     }, None)]
 
 
@@ -349,3 +349,39 @@ def test_scale_down_confirmation_is_sent(run):
     assert status == 'exit' and result['changed']
     assert api.writes() == [('POST', '/managed-databases/md-k/scale',
                              {'replicas': 1, 'confirm_data_redundancy_loss': True}, None)]
+
+
+def test_backup_policy_is_sent_as_hour_and_retention(run):
+    routes = {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1'): ACTIVE,
+    }
+    status, result, api = run(managed_database, {'name': 'app-db', 'backup_hour_utc': 4, 'backup_retention_days': 7}, routes)
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+    status, result, api = run(managed_database, {'name': 'app-db', 'backup_hour_utc': 0, 'backup_retention_days': 20}, routes)
+    assert result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'backup': {'hour_utc': 0, 'retention_days': 20}}, None)]
+
+    status, result, api = run(managed_database, {'name': 'app-db', 'backup_retention_days': 10}, routes)
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'backup': {'retention_days': 10}}, None)]
+
+
+def test_create_without_backup_options_sends_no_backup(run):
+    status, result, api = run(managed_database, {
+        'name': 'app-db', 'project_id': 882, 'engine': 'mysql', 'version': '8.0.39', 'plan': 'mysql.micro',
+        'location': 'eu-bcn-1', 'wait': False,
+    }, {
+        ('GET', '/managed-databases/'): ([], [{'uuid': 'md-1', 'name': 'app-db'}]),
+        ('GET', '/managed-database-plans/'): PLANS,
+        ('GET', '/managed-databases/md-1'): dict(ACTIVE, status='provisioning'),
+    })
+    assert 'backup' not in api.writes()[0][2]
+
+
+def test_the_old_backup_options_are_gone(run):
+    for old in ({'backup_schedule': '0 3 * * *'}, {'backup_enabled': True}):
+        status, result, api = run(managed_database, dict({'name': 'app-db'}, **old), {})
+        assert status == 'fail' and 'Unsupported parameters' in result['msg']
+        assert api.calls == []

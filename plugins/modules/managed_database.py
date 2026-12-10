@@ -65,14 +65,14 @@ options:
     label:
         description: Free-form label.
         type: str
-    backup_enabled:
-        description: Enable or disable automatic backups.
-        type: bool
-    backup_schedule:
-        description: Backup schedule as a 5-field cron expression, for example C(0 3 * * *).
-        type: str
+    backup_hour_utc:
+        description:
+            - Hour of the day (UTC, 0 to 23) the daily full backup starts. When omitted on create the API picks an hour.
+            - Backups are always on, so there is nothing to enable or disable.
+        type: int
     backup_retention_days:
-        description: Days to keep backups (1-365).
+        description:
+            - Days to keep the backups, 1 to 30 (1 to 25 for ClickHouse and Kafka). The API default is 7.
         type: int
     allowed_cidrs:
         description:
@@ -123,7 +123,8 @@ EXAMPLES = r'''
     plan: mysql.micro
     location: eu-bcn-1
     replicas: 3
-    backup_schedule: "0 3 * * *"
+    backup_hour_utc: 3
+    backup_retention_days: 14
     protected: true
   register: db
 
@@ -242,10 +243,13 @@ class Runner(object):
             data['allowed_cidrs'] = normalize_cidrs(module, p['allowed_cidrs'])
         if p.get('topology'):
             data['topology'] = p['topology']
-        if p.get('backup_schedule') and p.get('backup_enabled') is not False:
-            data['backup'] = {'schedule_cron': p['backup_schedule']}
-            if p.get('backup_retention_days') is not None:
-                data['backup']['retention_days'] = p['backup_retention_days']
+        backup = {}
+        if p.get('backup_hour_utc') is not None:
+            backup['hour_utc'] = p['backup_hour_utc']
+        if p.get('backup_retention_days') is not None:
+            backup['retention_days'] = p['backup_retention_days']
+        if backup:
+            data['backup'] = backup
         # The platform builds one database per organization at a time and answers 409 meanwhile;
         # with wait=true keep retrying until the other creation is done.
         self.api.post('/managed-databases/', data, busy_timeout=self.timeout if p['wait'] else 0)
@@ -258,10 +262,8 @@ class Runner(object):
         if p.get('label') is not None and p['label'] != current.get('label'):
             update['label'] = p['label']
         backup = {}
-        if p.get('backup_enabled') is not None and p['backup_enabled'] != bool(current.get('backup_enabled')):
-            backup['enabled'] = p['backup_enabled']
-        if p.get('backup_schedule') and p['backup_schedule'] != current.get('backup_schedule_cron'):
-            backup['schedule_cron'] = p['backup_schedule']
+        if p.get('backup_hour_utc') is not None and p['backup_hour_utc'] != current.get('backup_hour_utc'):
+            backup['hour_utc'] = p['backup_hour_utc']
         if p.get('backup_retention_days') is not None and p['backup_retention_days'] != current.get('backup_retention_days'):
             backup['retention_days'] = p['backup_retention_days']
         if backup:
@@ -321,8 +323,7 @@ def main():
         replicas=dict(type='int'),
         topology=dict(type='str'),
         label=dict(type='str'),
-        backup_enabled=dict(type='bool'),
-        backup_schedule=dict(type='str'),
+        backup_hour_utc=dict(type='int'),
         backup_retention_days=dict(type='int'),
         allowed_cidrs=dict(type='list', elements='str'),
         open_to_any_address=dict(type='bool'),

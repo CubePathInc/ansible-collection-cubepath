@@ -24,7 +24,9 @@ options:
             - Extra information to return.
             - C(credentials) returns the admin user and password and every address a client connects to
               (C(endpoints)) with the client settings that are not an address (C(connection_options)), and is
-              only available while the database is active.
+              only available while the database is active. For Apache Kafka it also has C(schema_registry_url),
+              the https URL of the Schema Registry (same user and password, HTTP Basic), and C(null) for the other
+              engines.
             - C(engines) returns the engines with their versions, numbers of nodes and features.
         type: list
         elements: str
@@ -114,7 +116,7 @@ config:
     type: dict
     returned: when C(config) is in I(gather)
 credentials:
-    description: Admin connection details (C(host), C(port), C(username), C(password), C(uri), C(endpoints), C(connection_options)).
+    description: Admin connection details (C(host), C(port), C(username), C(password), C(uri), C(endpoints), C(connection_options) and C(schema_registry_url), the https URL of the Schema Registry of an Apache Kafka database, C(null) otherwise).
     type: dict
     returned: when C(credentials) is in I(gather)
 metrics:
@@ -174,7 +176,11 @@ def main():
         if 'config' in gather:
             result['config'] = api.get('%s/config' % base)
         if 'credentials' in gather:
-            result['credentials'] = api.get('%s/credentials' % base)
+            credentials = api.get('%s/credentials' % base)
+            credentials['schema_registry_url'] = next(
+                ('https://%s:%s' % (e['host'], e['port']) for e in credentials.get('endpoints') or []
+                 if e.get('role') == 'schema_registry'), None)
+            result['credentials'] = credentials
         if 'metrics' in gather:
             params = {'time_range': module.params['time_range']}
             if module.params.get('metrics'):

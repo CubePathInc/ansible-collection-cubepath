@@ -3,8 +3,8 @@ from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 
 from ansible_collections.cubepathinc.cloud.plugins.modules import (
-    managed_database, managed_database_acl, managed_database_action, managed_database_db, managed_database_topic,
-    managed_database_user,
+    managed_database, managed_database_acl, managed_database_action, managed_database_db, managed_database_info,
+    managed_database_topic, managed_database_user,
 )
 
 PLANS = [
@@ -385,3 +385,26 @@ def test_the_old_backup_options_are_gone(run):
         status, result, api = run(managed_database, dict({'name': 'app-db'}, **old), {})
         assert status == 'fail' and 'Unsupported parameters' in result['msg']
         assert api.calls == []
+
+
+def test_info_credentials_has_the_schema_registry_url(run):
+    kafka = {
+        'host': 'k1.example', 'port': 9092, 'username': 'admin', 'password': 'x', 'uri': 'k1.example:9092',
+        'endpoints': [
+            {'name': 'bootstrap', 'role': 'bootstrap', 'protocol': 'kafka', 'host': 'k1.example', 'port': 9092, 'tls': True},
+            {'name': 'schema-registry', 'role': 'schema_registry', 'protocol': 'https', 'host': 'k1.example',
+             'port': 8081, 'tls': True},
+        ],
+        'connection_options': {},
+    }
+    routes = {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'events'}],
+        ('GET', '/managed-databases/md-1'): dict(ACTIVE, name='events'),
+        ('GET', '/managed-databases/md-1/credentials'): kafka,
+    }
+    status, result, api = run(managed_database_info, {'managed_database': 'events', 'gather': ['credentials']}, routes)
+    assert status == 'exit' and result['credentials']['schema_registry_url'] == 'https://k1.example:8081'
+
+    routes[('GET', '/managed-databases/md-1/credentials')] = dict(kafka, endpoints=kafka['endpoints'][:1])
+    status, result, api = run(managed_database_info, {'managed_database': 'events', 'gather': ['credentials']}, routes)
+    assert result['credentials']['schema_registry_url'] is None

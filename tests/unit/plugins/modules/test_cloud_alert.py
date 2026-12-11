@@ -86,3 +86,50 @@ def test_channel_type_cannot_change(run):
     })
     assert status == 'fail'
     assert api.writes() == []
+
+
+def test_create_state_alert_sends_no_condition(run):
+    status, result, api = run(cloud_alert, {
+        'name': 'k8s memory', 'project_id': 882, 'target_type': 'kubernetes_cluster', 'target_id': 'c-uuid',
+        'metric': 'node_memory_pressure', 'channels': ['ops-slack'],
+    }, {
+        ('GET', '/triggers/'): [],
+        ('GET', '/triggers/notificators/'): CHANNELS,
+        ('POST', '/triggers/'): {'id': 't-4', 'rule_kind': 'state', 'operator': 'eq', 'threshold': 1.0},
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('POST', '/triggers/', {
+        'project_id': 882, 'name': 'k8s memory', 'target_type': 'kubernetes_cluster', 'target_id': 'c-uuid',
+        'metric_type': 'node_memory_pressure',
+        'actions': [{'action_type': 'notify', 'notificator_id': 'c-1', 'order': 0, 'enabled': True}],
+    }, None)]
+
+
+def test_state_alert_is_unchanged_when_it_matches(run):
+    current = {'id': 't-4', 'name': 'k8s memory', 'target_type': 'kubernetes_cluster', 'target_id': 'c-uuid',
+               'metric_type': 'node_memory_pressure', 'rule_kind': 'state', 'operator': 'eq', 'threshold': 1.0,
+               'status': 'enabled', 'actions': [{'action_type': 'notify', 'notificator_id': 'c-1'}]}
+    status, result, api = run(cloud_alert, {
+        'name': 'k8s memory', 'target_type': 'kubernetes_cluster', 'target_id': 'c-uuid',
+        'metric': 'node_memory_pressure', 'channels': ['ops-slack'],
+    }, {
+        ('GET', '/triggers/'): [{'id': 't-4', 'name': 'k8s memory'}],
+        ('GET', '/triggers/notificators/'): CHANNELS,
+        ('GET', '/triggers/t-4'): current,
+    })
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_new_target_and_signal_are_left_to_the_api(run):
+    status, result, api = run(cloud_alert, {
+        'name': 'lb conns', 'project_id': 882, 'target_type': 'load_balancer', 'target_id': 'lb-uuid',
+        'metric': 'active_connections', 'operator': 'gt', 'threshold': 5000, 'channels': ['ops-slack'],
+    }, {
+        ('GET', '/triggers/'): [],
+        ('GET', '/triggers/notificators/'): CHANNELS,
+        ('POST', '/triggers/'): {'id': 't-5'},
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes()[0][2]['target_type'] == 'load_balancer'
+    assert api.writes()[0][2]['threshold'] == 5000.0

@@ -7,9 +7,12 @@ DOCUMENTATION = r'''
 module: cloud_alert
 short_description: Manage Cloud Alerts on CubePath Cloud
 description:
-    - Create, update or delete an alert that watches a metric of a VPS, a baremetal server, an
-      availability group, an Object Storage bucket or the Object Storage usage of the organization, and
-      notifies channels when it crosses a threshold.
+    - Create, update or delete an alert that watches a signal of a resource (a VPS, a baremetal server, a
+      Kubernetes cluster, a load balancer, a NAT gateway, a CDN zone, a managed database, an Object Storage
+      bucket...) and notifies channels when it crosses a threshold or, for the signals that are a state of the
+      resource, when the resource gets into a bad state.
+    - The API checks the target, the signal and the condition when the alert is created. What can be watched
+      is listed by the alert catalog of the API (C(GET /triggers/catalog), or C(cubecli alert catalog)).
     - The module finds an existing alert by I(name), which is unique in the organization, and updates the
       fields that differ.
     - Channels are managed with M(cubepathinc.cloud.cloud_alert_channel).
@@ -39,42 +42,38 @@ options:
         type: str
     target_type:
         description:
-            - Kind of resource watched. Required to create the alert.
+            - Kind of resource watched, as listed in the alert catalog. Required to create the alert.
+            - For example C(vps), C(baremetal), C(availability_group), C(object_storage_bucket), C(organization),
+              C(managed_database), C(kubernetes_cluster), C(load_balancer), C(nat_gateway) or C(cdn_zone).
             - C(organization) watches the Object Storage usage of the whole organization.
         type: str
-        choices: [vps, baremetal, availability_group, object_storage_bucket, organization]
     target_id:
         description:
-            - ID of the VPS, uuid of the baremetal server, UUID of the availability group or of the bucket, or the
-              organization ID when I(target_type=organization). Required to create the alert.
+            - ID of the VPS, or the uuid of the other resources (the baremetal server included; the catalog says which
+              id each target takes), or the organization ID when I(target_type=organization). Required to create
+              the alert.
             - A bucket alert must be created in the bucket's project. An organization alert still needs a
               I(project_id); it is listed under that project and deleted with it.
         type: str
     metric:
         description:
-            - Metric watched. Required to create the alert.
-            - Servers and availability groups use C(cpu), C(ram), C(disk), C(network_in) and C(network_out).
-              Baremetal servers only support C(network_in) and C(network_out).
-            - Buckets use C(storage_size_gb) (GiB), C(storage_egress_gb_month) (GiB this month, before the free
-              tier), C(storage_error_rate_5xx) and C(storage_error_rate_403) (percent of requests over the last
-              5 minutes, needs at least 20 requests).
-            - Organizations use C(storage_cost_month) (USD billed so far this month, about an hour behind
-              billing) and C(storage_egress_gb_month).
+            - Signal watched, a key of the alert catalog for the target type. Required to create the alert.
+            - For example C(cpu), C(ram), C(disk), C(network_in) and C(network_out) for servers (baremetal servers
+              only support the network ones), C(storage_size_gb) for a bucket or C(node_memory_pressure) for a
+              Kubernetes cluster.
         type: str
-        choices: [cpu, ram, disk, network_in, network_out, storage_size_gb, storage_egress_gb_month,
-                  storage_error_rate_5xx, storage_error_rate_403, storage_cost_month]
     operator:
         description:
-            - Comparison with I(threshold). Required to create the alert.
+            - Comparison with I(threshold). Required to create an alert on a threshold signal.
+            - Leave it out on a state signal, whose condition is fixed.
             - Monthly metrics only accept C(gt) and C(gte).
         type: str
-        choices: [gt, gte, lt, lte, eq]
     threshold:
         description:
-            - Threshold value. Required to create the alert.
-            - 0 to 1000000 for server metrics (percent for C(cpu), C(ram) and C(disk)).
-            - Object Storage metrics need a value above 0 and at most 1048576 for C(storage_size_gb), 100 for
-              the error rates and 1000000 for C(storage_egress_gb_month) and C(storage_cost_month).
+            - Threshold value, in the unit of the signal and within its range (see the alert catalog). Required to
+              create an alert on a threshold signal.
+            - Leave it out on a state signal, whose condition is fixed.
+            - For example 0 to 1000000 for server metrics (percent for C(cpu), C(ram) and C(disk)).
         type: float
     duration_seconds:
         description:
@@ -111,6 +110,16 @@ EXAMPLES = r'''
     duration_seconds: 600
     channels: [ops-slack]
 
+- name: Alert when a Kubernetes cluster has a node under memory pressure, a state signal with no operator or threshold
+  cubepathinc.cloud.cloud_alert:
+    api_token: "{{ cubepath_token }}"
+    name: prod cluster memory pressure
+    project_id: 12
+    target_type: kubernetes_cluster
+    target_id: "{{ cluster_uuid }}"
+    metric: node_memory_pressure
+    channels: [ops-slack]
+
 - name: Pause it
   cubepathinc.cloud.cloud_alert:
     api_token: "{{ cubepath_token }}"
@@ -144,7 +153,7 @@ EXAMPLES = r'''
 
 RETURN = r'''
 alert:
-    description: Alert details, with its C(actions) and C(target_name) (the bucket name, or null).
+    description: Alert details, with its C(actions), C(rule_kind) (C(threshold) or C(state)) and C(target_name) (the name of the watched resource, or null).
     type: dict
     returned: when I(state=present)
 '''
@@ -183,13 +192,10 @@ def main():
         name=dict(type='str', required=True),
         project_id=dict(type='int'),
         description=dict(type='str'),
-        target_type=dict(type='str', choices=['vps', 'baremetal', 'availability_group', 'object_storage_bucket',
-                                              'organization']),
+        target_type=dict(type='str'),
         target_id=dict(type='str'),
-        metric=dict(type='str', choices=['cpu', 'ram', 'disk', 'network_in', 'network_out', 'storage_size_gb',
-                                         'storage_egress_gb_month', 'storage_error_rate_5xx',
-                                         'storage_error_rate_403', 'storage_cost_month']),
-        operator=dict(type='str', choices=['gt', 'gte', 'lt', 'lte', 'eq']),
+        metric=dict(type='str'),
+        operator=dict(type='str'),
         threshold=dict(type='float'),
         duration_seconds=dict(type='int'),
         cooldown_seconds=dict(type='int'),
@@ -215,8 +221,9 @@ def main():
     channel_ids = resolve_channels(module, api, p['channels']) if p.get('channels') is not None else None
 
     if existing is None:
-        missing = [k for k in ('project_id', 'target_type', 'target_id', 'metric', 'operator', 'threshold', 'channels')
-                   if p.get(k) is None]
+        # operator and threshold are not asked for here: a state signal has none and the API says so
+        # when a threshold signal lacks them.
+        missing = [k for k in ('project_id', 'target_type', 'target_id', 'metric', 'channels') if p.get(k) is None]
         if missing:
             module.fail_json(msg='%s required to create the alert' % ', '.join(missing))
         if module.check_mode:

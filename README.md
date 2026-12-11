@@ -122,7 +122,7 @@ destination is billed as egress of the source bucket.
 - `cubepathinc.cloud.ddos_attack_info` - List DDoS attacks, with details and traffic graph of one
 
 ### Cloud Alerts
-- `cubepathinc.cloud.cloud_alert` - Manage metric alerts on VPS, baremetal servers, availability groups, Object Storage buckets and the organization's Object Storage usage
+- `cubepathinc.cloud.cloud_alert` - Manage alerts on any resource the alert catalog lists (VPS, baremetal servers, Kubernetes clusters, load balancers, NAT gateways, CDN zones, managed databases, Object Storage...), including state signals that need no operator or threshold
 - `cubepathinc.cloud.cloud_alert_channel` - Manage Slack, Discord and email notification channels
 - `cubepathinc.cloud.cloud_alert_info` - List alerts and channels, with the history of one alert
 

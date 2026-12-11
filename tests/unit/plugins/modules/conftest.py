@@ -72,8 +72,14 @@ class Router(object):
     def delete(self, endpoint, data=None, params=None):
         return self._answer('DELETE', endpoint, data, params)
 
+    def graphql(self, query, variables=None):
+        """A GraphQL operation: the route ('POST', '/graphql') is a callable taking ({'query', 'variables'}, None)
+        or the `data` to return. The call is recorded as a POST of /graphql."""
+        return self._answer('POST', '/graphql', {'query': query, 'variables': variables or {}})
+
     def writes(self):
-        return [c for c in self.calls if c[0] != 'GET']
+        # A GraphQL read is a POST of /graphql, not a write.
+        return [c for c in self.calls if c[0] != 'GET' and c[1] != '/graphql']
 
 
 @pytest.fixture

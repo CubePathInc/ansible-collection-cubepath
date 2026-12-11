@@ -60,7 +60,7 @@ from ansible.plugins.inventory import BaseInventoryPlugin, Constructable
 from ansible.module_utils.urls import open_url
 from ansible.module_utils.six.moves.urllib.error import HTTPError, URLError
 
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import USER_AGENT
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import client_headers
 
 
 class InventoryModule(BaseInventoryPlugin, Constructable):
@@ -82,9 +82,9 @@ class InventoryModule(BaseInventoryPlugin, Constructable):
         headers = {
             'Authorization': 'Bearer %s' % api_token,
             'Content-Type': 'application/json',
-            'User-Agent': USER_AGENT,
             'X-Requested-With': 'XMLHttpRequest',
         }
+        headers.update(client_headers())
 
         try:
             response = open_url('%s/projects/' % api_url, headers=headers, timeout=60)

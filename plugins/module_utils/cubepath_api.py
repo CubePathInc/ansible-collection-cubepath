@@ -18,6 +18,26 @@ DEFAULT_API_URL = 'https://api.cubepath.com'
 # collection versions apart.
 COLLECTION_VERSION = '2.3.0'
 USER_AGENT = 'CubePathAnsible/%s' % COLLECTION_VERSION
+# Name and version of the client on every request (REST and GraphQL), so the platform can tell the clients
+# and their versions apart: `X-CubePath-Client: <name>/<version>`.
+CLIENT_NAME = 'cubepath-ansible'
+CLIENT_HEADER = '%s/%s' % (CLIENT_NAME, COLLECTION_VERSION)
+
+GRAPHQL_PATH = '/graphql'
+# The public GraphQL schema answers with a closed set of `extensions.code` values; each one maps to the HTTP
+# status the REST API gave for the same failure, so the module errors stay what they were.
+GRAPHQL_STATUS = {
+    'UNAUTHENTICATED': 401,
+    'FORBIDDEN': 403,
+    'NOT_FOUND': 404,
+    'BAD_USER_INPUT': 400,
+    'RATE_LIMITED': 429,
+    'QUERY_TOO_COMPLEX': 400,
+    'METRICS_UNAVAILABLE': 503,
+    'INTERNAL_ERROR': 500,
+}
+# A RATE_LIMITED answer tells how long to wait (`retryAfterMs`); a short wait is retried, a long one is reported.
+GRAPHQL_MAX_RETRY_WAIT = 10
 
 
 def cubepath_argument_spec():
@@ -32,6 +52,11 @@ def cubepath_argument_spec():
         api_timeout=dict(type='int', default=60),
         validate_certs=dict(type='bool', default=True),
     )
+
+
+def client_headers():
+    """The headers that identify the collection on every request, REST or GraphQL."""
+    return {'User-Agent': USER_AGENT, 'X-CubePath-Client': CLIENT_HEADER}
 
 
 def _query_value(value):
@@ -55,9 +80,9 @@ class CubePathAPI:
         self.headers = {
             'Authorization': 'Bearer %s' % self.api_token,
             'Content-Type': 'application/json',
-            'User-Agent': USER_AGENT,
             'X-Requested-With': 'XMLHttpRequest',
         }
+        self.headers.update(client_headers())
 
     def _request(self, method, endpoint, data=None, params=None, raw=False, busy_timeout=0):
         """Call the API and return the decoded answer.
@@ -115,6 +140,9 @@ class CubePathAPI:
                 try:
                     error_body = json.loads(e.read())
                     msg = error_body.get('detail', str(e))
+                    errors = error_body.get('errors')
+                    if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+                        msg = errors[0].get('message', msg)
                 except Exception:
                     msg = str(e)
                 self.module.fail_json(msg='API request failed: %s %s - %s' % (method, url, msg))
@@ -126,6 +154,47 @@ class CubePathAPI:
                 self.module.fail_json(msg='API connection error: %s' % str(e))
             except Exception as e:
                 self.module.fail_json(msg='Unexpected error: %s' % str(e))
+
+    def graphql(self, query, variables=None):
+        """Run one GraphQL operation on the public schema and return its `data`.
+
+        The token is the same API token as for REST. A failure ends the module with the message the
+        server gave (`extensions.code` and `reason` come along in `error_code` and `error_reason`), never
+        with a partial answer and never by falling back to a REST route.
+        """
+        payload = {'query': query}
+        if variables:
+            payload['variables'] = variables
+        attempt = 0
+        while True:
+            answer = self._request('POST', GRAPHQL_PATH, payload)
+            errors = answer.get('errors') if isinstance(answer, dict) else None
+            if not errors:
+                data = answer.get('data') if isinstance(answer, dict) else None
+                if not isinstance(data, dict):
+                    self.module.fail_json(msg='API request failed: POST %s%s - the answer has no data' % (self.api_url, GRAPHQL_PATH))
+                return data
+            error = errors[0] if isinstance(errors[0], dict) else {'message': str(errors[0])}
+            extensions = error.get('extensions') or {}
+            code = extensions.get('code')
+            status = GRAPHQL_STATUS.get(code, 500)
+            wait = extensions.get('retryAfterMs')
+            if status == 429 and isinstance(wait, int) and wait / 1000.0 <= GRAPHQL_MAX_RETRY_WAIT and attempt < 2:
+                time.sleep(max(wait / 1000.0, 0.1))
+                attempt += 1
+                continue
+            if status == 503 and attempt < 2:
+                time.sleep(2 ** attempt)
+                attempt += 1
+                continue
+            reason = extensions.get('reason')
+            message = error.get('message') or 'GraphQL error'
+            if reason and reason not in message:
+                message = '%s (%s)' % (message, reason)
+            self.module.fail_json(
+                msg='API request failed: POST %s%s - %s' % (self.api_url, GRAPHQL_PATH, message),
+                error_code=code, error_reason=reason, status=status,
+            )
 
     def get(self, endpoint, params=None):
         return self._request('GET', endpoint, params=params)

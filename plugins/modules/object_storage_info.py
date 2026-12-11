@@ -16,7 +16,9 @@ extends_documentation_fragment:
     - cubepathinc.cloud.cubepath
 options:
     gather:
-        description: What to return.
+        description:
+            - What to return.
+            - C(usage) is read from the public GraphQL API (same figures and output as before).
         type: list
         elements: str
         default: [tiers, buckets, access_keys]
@@ -133,6 +135,7 @@ bucket:
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_object_storage import tag_filter
+from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_metrics_graphql
 
 
 def main():
@@ -167,8 +170,9 @@ def main():
         keys = api.get('/object-storage/keys', params=filters)
         result['access_keys'] = keys if isinstance(keys, list) else []
     if 'usage' in gather:
-        params = dict(bucket_filters, period=module.params.get('period'))
-        result['usage'] = api.get('/object-storage/usage', params=params)
+        # Read from the public GraphQL API (scope object_storage:read), in the shape of the old REST route.
+        result['usage'] = cubepath_metrics_graphql.usage(
+            api, module.params.get('period'), filters['project_id'], filters['tier'], bucket_filters['tag'])
 
     ref = module.params.get('bucket')
     if 'replication_grants' in gather and not ref:

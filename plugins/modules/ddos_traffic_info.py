@@ -15,7 +15,9 @@ extends_documentation_fragment:
     - cubepathinc.cloud.cubepath
 options:
     query:
-        description: C(packets) returns the captured packets of I(destination_ip), C(stats) the pass and drop totals per interval.
+        description:
+            - C(packets) returns the captured packets of I(destination_ip), C(stats) the pass and drop totals per interval.
+            - Both are read from the public GraphQL API (scope C(ddos:read)); the output is the one of the former REST routes.
         type: str
         default: stats
         choices: [packets, stats]
@@ -43,7 +45,7 @@ options:
         description:
             - Extra filters for I(query=packets), passed as they are. For example C(include_protocols),
               C(exclude_src_ips), C(include_dst_ports), C(include_actions), C(has_payload) or C(limit)
-              (1 to 100000, 20000 by default).
+              (1 to 20000, 20000 by default).
         type: dict
 '''
 
@@ -72,6 +74,7 @@ traffic:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
+from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_ddos_traffic
 
 
 def main():
@@ -93,14 +96,15 @@ def main():
 
     api = CubePathAPI(module)
     p = module.params
-    window = {'start_time': p['start_time'], 'end_time': p['end_time']}
 
-    if p['query'] == 'packets':
-        data = dict(p.get('filters') or {}, destination_ip=p['destination_ip'], **window)
-        traffic = api.post('/ddos-mitigation/traffic-capture', data)
-    else:
-        data = dict(window, destination_ips=p.get('destination_ips') or [], interval=p['interval'])
-        traffic = api.post('/ddos-mitigation/traffic-capture/stats', data)
+    # Both queries are read from the public GraphQL API and given in the shape of the old REST routes.
+    try:
+        if p['query'] == 'packets':
+            traffic = cubepath_ddos_traffic.capture(api, p['destination_ip'], p['start_time'], p['end_time'], p.get('filters'))
+        else:
+            traffic = cubepath_ddos_traffic.stats(api, p['start_time'], p['end_time'], p.get('destination_ips'), p['interval'])
+    except cubepath_ddos_traffic.WindowError as error:
+        module.fail_json(msg=str(error))
 
     module.exit_json(changed=False, traffic=traffic)
 

@@ -25,6 +25,8 @@ options:
             - C(catalog) is the addon catalog, C(addons) the addons installed on I(cluster).
             - C(kubeconfig) returns the admin kubeconfig of I(cluster) as a YAML string.
             - C(node_metrics) needs I(node_name).
+            - C(metrics) and C(node_metrics) are read from the public GraphQL API (same series and output as
+              before; the kubelet CPU is given in millicores).
         type: list
         elements: str
         default: []
@@ -126,6 +128,7 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec, path_quote
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_kubernetes import list_clusters
+from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_metrics_graphql
 
 PER_CLUSTER = ('node_pools', 'addons', 'loadbalancers', 'kubeconfig', 'metrics', 'node_metrics')
 
@@ -169,7 +172,6 @@ def main():
         if match is None:
             module.fail_json(msg='Kubernetes cluster %s not found' % ref)
         base = '/kubernetes/%s' % match['uuid']
-        metrics_params = {'time_range': module.params['time_range']}
         result['cluster'] = api.get(base)
         if 'node_pools' in gather:
             result['node_pools'] = as_list(api.get('%s/node-pools/' % base))
@@ -179,10 +181,19 @@ def main():
             result['loadbalancers'] = as_list(api.get('%s/loadbalancers' % base), 'loadbalancers')
         if 'kubeconfig' in gather:
             result['kubeconfig'] = api.get_raw('%s/kubeconfig' % base)
+        # The series are read from the public GraphQL API and given in the shape of the old REST routes.
         if 'metrics' in gather:
-            result['metrics'] = api.get('%s/metrics' % base, params=metrics_params)
+            result['metrics'] = cubepath_metrics_graphql.cluster_metrics(api, match['uuid'], module.params['time_range'])
         if 'node_metrics' in gather:
-            result['node_metrics'] = api.get('%s/nodes/%s/metrics' % (base, path_quote(module.params['node_name'])), params=metrics_params)
+            try:
+                result['node_metrics'] = cubepath_metrics_graphql.node_metrics(
+                    api, match['uuid'], module.params['node_name'], module.params['time_range'])
+            except cubepath_metrics_graphql.NodeNotFound:
+                module.fail_json(msg='API request failed: GET %s/nodes/%s/metrics - Node not found'
+                                 % (base, path_quote(module.params['node_name'])))
+            except cubepath_metrics_graphql.MissingAllocatable:
+                module.fail_json(msg='The node %s reports no allocatable CPU, so its CPU series cannot be given in millicores'
+                                 % module.params['node_name'])
 
     module.exit_json(**result)
 

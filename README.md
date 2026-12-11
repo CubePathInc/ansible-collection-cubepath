@@ -19,6 +19,28 @@ All modules require a CubePath API token. You can provide it via:
 - Module parameter: `api_token`
 - Environment variable: `CUBEPATH_API_TOKEN`
 
+Every request, REST or GraphQL, carries `User-Agent: CubePathAnsible/<version>` and
+`X-CubePath-Client: cubepath-ansible/<version>`.
+
+### GraphQL reads (unreleased)
+
+The traffic and usage reads of four info modules go to the public GraphQL API (`POST /graphql`, the same API
+token) instead of the REST routes they used before. Options and output are the same; a failure ends the task with
+the message of the API (there is no fallback to the REST route). The token needs the scope of the data:
+
+| Module and option | GraphQL fields | Scope |
+|---|---|---|
+| `cdn_zone_info` `metrics` | `cdnSummary`, `cdnRequests`, `cdnBandwidth`, `cdnBandwidthByRegion`, `cdnCache`, `cdnStatusCodes`, `cdnTopUrls`, `cdnTopCountries`, `cdnTopAsns`, `cdnTopUserAgents`, `cdnBlocked`, `cdnPops`, `cdnFileExtensions` | `cdn:read` (`top-user-agents` also needs the `cdn_visitors:view` permission) |
+| `ddos_traffic_info` | `ddosTrafficCapture`, `ddosTrafficStats` | `ddos:read` (packets: at most 20000 per query) |
+| `kubernetes_info` `metrics`, `node_metrics` | `kubernetesCluster { metrics, nodes { metrics, vps { metrics } } }` | `kubernetes:read` |
+| `object_storage_info` `usage` | `objectStorageUsage` | `object_storage:read` |
+
+The data of a metric that GraphQL does not carry is rebuilt as the REST route did: `domain` comes from the zone and
+`from`/`to` of the metrics other than `summary` are computed from the clock of the controller (the last 30
+seconds are left out); `country_name` of `top-countries` is the country code. `ddos_attack_info` still reads the
+traffic graph of an attack through REST: it is not data of the platform (it comes from an external API) and the
+GraphQL API has no field for it.
+
 ## Modules
 
 ### Compute

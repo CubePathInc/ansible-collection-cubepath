@@ -1,0 +1,280 @@
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+from __future__ import absolute_import, division, print_function
+__metaclass__ = type
+
+# CDN traffic metrics of a zone, read from the public GraphQL schema (cdn* fields) and given back in the shape
+# the REST routes `/cdn/zones/{zone}/metrics/*` had, so the output of `cdn_zone_info` does not change.
+#
+# What GraphQL does not carry is rebuilt here, as the REST routes did on the server:
+#   - `domain` comes from the zone, `zone_uuid` and `period_minutes` from the module arguments;
+#   - `from` and `to` (the window read) are the ones of the answer for `summary`; for the other metrics they
+#     are computed from the clock the way the server cuts a window (the last 30 seconds are left out);
+#   - `cache` sums the buckets into the totals and the hit rates, `top-asn` falls back to `AS<n>` for an
+#     empty name, `top-countries` gives the country code as `country_name` (as the REST route did).
+
+import time
+
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_graphql import (
+    parse_datetime, rfc3339, snake_keys, sql_time,
+)
+
+METRICS = (
+    'summary', 'requests', 'bandwidth', 'cache', 'status-codes', 'top-urls', 'top-countries', 'top-asn',
+    'top-user-agents', 'blocked', 'pops', 'file-extensions',
+)
+
+# Filters of the REST routes (comma separated text) and the key of the GraphQL `CdnFilter` each one is.
+_LIST_FILTERS = (
+    ('host', 'hosts'), ('method', 'methods'), ('http_version', 'httpVersions'), ('tls_version', 'tlsVersions'),
+    ('content_type', 'contentTypes'), ('pop', 'pops'), ('rule', 'rules'), ('ja4', 'ja4s'),
+)
+_TEXT_FILTERS = (('path_prefix', 'pathPrefix'), ('client_ip', 'clientIp'), ('referer_host', 'refererHost'))
+_STATUS_RANGES = {'2xx': (200, 300), '3xx': (300, 400), '4xx': (400, 500), '5xx': (500, 600)}
+# The filters a route leaves out because they are its own breakdown (the REST routes ignored them).
+_OMIT = {
+    'status-codes': ('status', 'status_range'),
+    'top-countries': ('country',),
+    'top-asn': ('asn',),
+    'pops': ('pop',),
+    'blocked': ('status', 'status_range', 'cache_status'),
+}
+_WINDOW_KEYS = ('from', 'to')
+
+# One entry per metric: GraphQL field, the selection and the arguments it takes besides the window and the filter.
+_SPEC = {
+    'summary': ('cdnSummary', '', None),
+    'requests': ('cdnRequests', 'ts value', 'intervalSeconds'),
+    'bandwidth': ('cdnBandwidth', 'ts value', 'intervalSeconds'),
+    'bandwidth-region': ('cdnBandwidthByRegion', 'region bandwidth requests', None),
+    'cache': ('cdnCache', 'ts cacheStatus requests bytes', 'intervalSeconds'),
+    'status-codes': ('cdnStatusCodes', 'status2xx status3xx status4xx status5xx blocked', None),
+    'top-urls': ('cdnTopUrls', 'url requests bandwidth', 'limit'),
+    'top-countries': ('cdnTopCountries', 'country requests bandwidth', 'limit'),
+    'top-asn': ('cdnTopAsns', 'asn organization requests bandwidth', 'limit'),
+    'top-user-agents': ('cdnTopUserAgents', 'userAgent requests', 'limit'),
+    'blocked': ('cdnBlocked', 'reason requests', None),
+    'pops': ('cdnPops', 'pop requests bandwidth cacheHitPct', None),
+    'file-extensions': ('cdnFileExtensions', 'extension requests bandwidth', 'limit'),
+}
+_SUMMARY = (
+    'totalRequests totalBandwidth cacheHitRate errorRate cacheHits cacheMisses cacheHitBytes cacheMissBytes '
+    'cacheByteHitRate error4xxRate error5xxRate from to'
+)
+_SUMMARY_COMPARE = (
+    ' previous { from to totalRequests totalBandwidth cacheHitRate errorRate }'
+    ' delta { totalRequestsPct totalBandwidthPct cacheHitRatePp errorRatePp }'
+)
+_QUERY_NAME = {
+    'cdnSummary': 'CdnMetricsSummary', 'cdnRequests': 'CdnMetricsRequests', 'cdnBandwidth': 'CdnMetricsBandwidthTime',
+    'cdnBandwidthByRegion': 'CdnMetricsBandwidthRegion', 'cdnCache': 'CdnMetricsCache',
+    'cdnStatusCodes': 'CdnMetricsStatusCodes', 'cdnTopUrls': 'CdnMetricsTopUrls',
+    'cdnTopCountries': 'CdnMetricsTopCountries', 'cdnTopAsns': 'CdnMetricsTopAsn',
+    'cdnTopUserAgents': 'CdnMetricsTopUserAgents', 'cdnBlocked': 'CdnMetricsBlocked', 'cdnPops': 'CdnMetricsPops',
+    'cdnFileExtensions': 'CdnMetricsFileExtensions',
+}
+_DEFAULTS = {'intervalSeconds': 60, 'limit': 20}
+
+
+class FilterError(Exception):
+    pass
+
+
+def _csv(value):
+    if isinstance(value, (list, tuple)):
+        items = [str(v) for v in value]
+    else:
+        items = str(value).split(',')
+    return [i.strip() for i in items if i.strip()]
+
+
+def _int_csv(value, name):
+    try:
+        return [int(i) for i in _csv(value)]
+    except ValueError:
+        raise FilterError('%s filter must be a CSV of integers' % name)
+
+
+def build_filter(filters, omit=()):
+    """The `CdnFilter` input of the REST-style filters the module takes, or None when there is none."""
+    out = {}
+    values = dict((k, v) for k, v in (filters or {}).items() if v is not None and v != '' and k not in omit)
+    if values.get('country') and _csv(values['country']):
+        out['countries'] = [c.upper() for c in _csv(values['country'])]
+    if values.get('asn') and _int_csv(values['asn'], 'asn'):
+        out['asns'] = _int_csv(values['asn'], 'asn')
+    if values.get('status') and _int_csv(values['status'], 'status'):
+        # An explicit status wins over the range, as it did in the REST routes.
+        out['statuses'] = _int_csv(values['status'], 'status')
+    elif values.get('status_range'):
+        bounds = _STATUS_RANGES.get(str(values['status_range']).lower())
+        if not bounds:
+            raise FilterError('status_range must be one of 2xx, 3xx, 4xx, 5xx')
+        out['statusRange'] = {'min': bounds[0], 'max': bounds[1]}
+    if values.get('cache_status'):
+        out['cacheStatus'] = str(values['cache_status']).upper()
+    if values.get('device_type'):
+        out['deviceType'] = str(values['device_type']).upper()
+    for rest_name, name in _TEXT_FILTERS:
+        if values.get(rest_name):
+            out[name] = str(values[rest_name])
+    for rest_name, name in _LIST_FILTERS:
+        if values.get(rest_name) and _csv(values[rest_name]):
+            out[name] = _csv(values[rest_name])
+    return out or None
+
+
+def _window(minutes, filters):
+    """(`from`, `to`) in Unix seconds of an absolute window given in the filters, or (None, None)."""
+    out = []
+    for key in _WINDOW_KEYS:
+        value = (filters or {}).get(key)
+        if value in (None, ''):
+            out.append(None)
+            continue
+        parsed = parse_datetime(value)
+        if parsed is None:
+            raise FilterError('%s must be an ISO 8601 date or Unix seconds' % key)
+        out.append(parsed[1] // 1000000)
+    return out[0], out[1]
+
+
+def build_request(metric, zone_uuid, minutes, filters, group_by=None):
+    """The GraphQL query and variables for one metric. `metric` is one of METRICS."""
+    filters = dict(filters or {})
+    key = 'bandwidth-region' if metric == 'bandwidth' and (group_by or filters.get('group_by')) == 'region' else metric
+    field, selection, extra = _SPEC[key]
+    variables = {'zoneUuid': zone_uuid, 'minutes': minutes}
+    declarations = ['$zoneUuid: ID!', '$minutes: Int!']
+    arguments = ['zoneUuid: $zoneUuid', 'minutes: $minutes']
+
+    start, end = _window(minutes, filters)
+    if start is not None:
+        variables['from'] = start
+        declarations.append('$from: Timestamp')
+        arguments.append('from: $from')
+    if end is not None:
+        variables['to'] = end
+        declarations.append('$to: Timestamp')
+        arguments.append('to: $to')
+    if extra:
+        declarations.append('$%s: Int! = %d' % (extra, _DEFAULTS[extra]))
+        arguments.append('%s: $%s' % (extra, extra))
+        rest_name = 'interval_seconds' if extra == 'intervalSeconds' else 'limit'
+        if filters.get(rest_name) is not None:
+            variables[extra] = int(filters[rest_name])
+    cdn_filter = build_filter(filters, _OMIT.get(key, ()))
+    if cdn_filter:
+        variables['filter'] = cdn_filter
+        declarations.append('$filter: CdnFilter')
+        arguments.append('filter: $filter')
+    compare = str(filters.get('compare') or '').lower() == 'previous_period' and key == 'summary'
+    if compare:
+        variables['compare'] = 'PREVIOUS_PERIOD'
+        declarations.append('$compare: CdnCompare')
+        arguments.append('compare: $compare')
+    if key == 'summary':
+        selection = _SUMMARY + (_SUMMARY_COMPARE if compare else '')
+    body = '{ %s }' % selection
+    query = 'query %s(%s) { %s(%s) %s }' % (_QUERY_NAME[field], ', '.join(declarations), field, ', '.join(arguments), body)
+    return query, variables, field, key
+
+
+def _round(value):
+    return round(value, 2)
+
+
+def _computed_window(minutes, now):
+    """The window the server reads for the last `minutes`: it ends 30 seconds ago, on a 30 second mark."""
+    end = int(now // 30) * 30 - 30
+    return end - minutes * 60, end
+
+
+def _envelope(zone_uuid, domain, minutes, start, end):
+    return {
+        'zone_uuid': zone_uuid, 'domain': domain, 'period_minutes': minutes,
+        'from': rfc3339(start), 'to': rfc3339(end),
+    }
+
+
+def _cache(rows, start, end):
+    buckets = {}
+    for row in rows:
+        stamp = sql_time(row['ts'])
+        bucket = buckets.setdefault(stamp, {'hits': 0, 'misses': 0, 'hit_bytes': 0, 'miss_bytes': 0})
+        if row['cacheStatus'] == 'HIT':
+            bucket['hits'] += row['requests']
+            bucket['hit_bytes'] += row.get('bytes') or 0
+        elif row['cacheStatus'] == 'MISS':
+            bucket['misses'] += row['requests']
+            bucket['miss_bytes'] += row.get('bytes') or 0
+    hits = sum(b['hits'] for b in buckets.values())
+    misses = sum(b['misses'] for b in buckets.values())
+    hit_bytes = sum(b['hit_bytes'] for b in buckets.values())
+    miss_bytes = sum(b['miss_bytes'] for b in buckets.values())
+    total = hits + misses
+    return {
+        'from': rfc3339(start), 'to': rfc3339(end),
+        'hits': hits, 'misses': misses,
+        'hit_rate': _round(hits * 100.0 / total) if total > 0 else 0,
+        'hit_bytes': hit_bytes, 'miss_bytes': miss_bytes,
+        'byte_hit_rate': _round(hit_bytes * 100.0 / (hit_bytes + miss_bytes)) if hit_bytes + miss_bytes > 0 else 0,
+        'data': [dict(timestamp=stamp, **values) for stamp, values in sorted(buckets.items())],
+    }
+
+
+def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
+    """The REST-shaped answer of one metric from the `data` of its GraphQL query."""
+    field = _SPEC[key][0]
+    rows = data[field]
+    start, end = _computed_window(minutes, time.time() if now is None else now)
+    if key == 'summary':
+        out = dict(zone_uuid=zone_uuid, domain=domain, period_minutes=minutes)
+        summary = snake_keys(rows)
+        summary['from'] = rfc3339(summary['from'])
+        summary['to'] = rfc3339(summary['to'])
+        for name in ('previous', 'delta'):
+            summary.setdefault(name, None)
+        if summary['previous']:
+            summary['previous']['from'] = rfc3339(summary['previous']['from'])
+            summary['previous']['to'] = rfc3339(summary['previous']['to'])
+        return dict(out, **summary)
+    if key == 'cache':
+        return _cache(rows, start, end)
+    if key == 'file-extensions':
+        return {'from': rfc3339(start), 'to': rfc3339(end), 'data': [snake_keys(r) for r in rows]}
+    out = _envelope(zone_uuid, domain, minutes, start, end)
+    if key == 'status-codes':
+        out.update(snake_keys(rows))
+        return out
+    if key in ('requests', 'bandwidth'):
+        interval = int((filters or {}).get('interval_seconds') or _DEFAULTS['intervalSeconds'])
+        out['interval_seconds'] = interval
+        if key == 'bandwidth':
+            out['group_by'] = 'time'
+        out['data'] = [{'timestamp': sql_time(r['ts']), 'value': r['value']} for r in rows]
+        return out
+    if key == 'bandwidth-region':
+        out['group_by'] = 'region'
+        out['data'] = [dict(r) for r in rows]
+        return out
+    if key == 'top-countries':
+        out['data'] = [{'country_code': r['country'], 'country_name': r['country'], 'requests': r['requests'],
+                        'bandwidth': r['bandwidth']} for r in rows]
+    elif key == 'top-asn':
+        out['data'] = [{'asn': r['asn'], 'asn_name': r['organization'] or 'AS%s' % r['asn'],
+                        'requests': r['requests'], 'bandwidth': r['bandwidth']} for r in rows]
+    elif key == 'top-user-agents':
+        out['data'] = [{'user_agent': r['userAgent'], 'requests': r['requests']} for r in rows]
+    elif key == 'blocked':
+        out['data'] = [{'reason': r['reason'], 'requests': r['requests']} for r in rows]
+    else:
+        out['data'] = [snake_keys(r) for r in rows]
+    return out
+
+
+def fetch(api, zone_uuid, domain, metric, minutes, filters=None, now=None):
+    """One metric of a zone, REST-shaped. Raises FilterError for a filter the REST route refused with a 400."""
+    filters = filters or {}
+    query, variables, _field, key = build_request(metric, zone_uuid, minutes, filters)
+    data = api.graphql(query, variables)
+    return to_rest(key, data, zone_uuid, domain, minutes, filters, now)

@@ -9,6 +9,9 @@ BUCKET = {'uuid': 'b1', 'name': 'photos', 'status': 'active', 'versioning': 'off
           'tags': {'env': 'prod', 'team': 'web'}}
 LIST = ('GET', '/object-storage/buckets')
 DETAIL = ('GET', '/object-storage/buckets/b1')
+GRAPHQL = ('POST', '/graphql')
+USAGE = {'period': '2026-11', 'since': 1793491200, 'until': 1796083200, 'metricsAvailable': True, 'totalCost': 0.5,
+         'projectedCost': 0.5, 'availableMonths': ['2026-11'], 'tiers': [], 'buckets': []}
 
 
 def test_desired_tags():
@@ -87,11 +90,14 @@ def test_check_mode_does_not_patch_tags(run):
 def test_info_tag_filter_applies_to_buckets_and_usage_only(run):
     status, result, api = run(object_storage_info, {
         'gather': ['buckets', 'access_keys', 'usage'], 'tags': {'env': 'prod', 'team': None},
-    }, {LIST: [BUCKET], ('GET', '/object-storage/keys'): [], ('GET', '/object-storage/usage'): {}})
+    }, {LIST: [BUCKET], ('GET', '/object-storage/keys'): [], GRAPHQL: {'objectStorageUsage': USAGE}})
     assert status == 'exit' and result['buckets'][0]['tags'] == BUCKET['tags']
     params = dict((c[1], c[3]) for c in api.calls)
     assert params['/object-storage/buckets']['tag'] == ['env=prod', 'team']
-    assert params['/object-storage/usage']['tag'] == ['env=prod', 'team']
+    # the usage is read from GraphQL with the same tag filter, and no REST usage route is called
+    variables = [c[2]['variables'] for c in api.calls if c[1] == '/graphql'][0]
+    assert variables['tag'] == ['env=prod', 'team']
+    assert '/object-storage/usage' not in params
     assert 'tag' not in params['/object-storage/keys']
 
 

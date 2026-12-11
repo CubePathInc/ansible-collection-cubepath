@@ -39,7 +39,11 @@ options:
         type: str
         version_added: "1.5.0"
     metrics:
-        description: Traffic metrics of I(zone_uuid) to return in RV(metrics).
+        description:
+            - Traffic metrics of I(zone_uuid) to return in RV(metrics).
+            - They are read from the public GraphQL API (the same data and the same output as before, with the
+              fields of the REST routes). The API token needs the C(cdn:read) scope, and C(top-user-agents) also
+              the C(cdn_visitors:view) permission.
         type: list
         elements: str
         choices: [summary, requests, bandwidth, cache, status-codes, top-urls, top-countries, top-asn,
@@ -53,8 +57,11 @@ options:
     metrics_filters:
         description:
             - Filters applied to the metrics, passed as they are. For example C(country) (ISO codes, comma
-              separated), C(status_range) (C(4xx)), C(cache_status) (C(HIT) or C(MISS)), C(path_prefix),
-              C(interval_seconds) or C(limit).
+              separated), C(asn), C(status), C(status_range) (C(4xx)), C(cache_status) (C(HIT) or C(MISS)),
+              C(device_type), C(path_prefix), C(host), C(method), C(pop), C(rule), C(interval_seconds) or C(limit).
+            - C(from) and C(to) (ISO 8601 or Unix seconds) read an absolute window instead of I(metrics_minutes).
+            - C(group_by=region) gives C(bandwidth) by region instead of over time, and C(compare=previous_period)
+              adds C(previous) and C(delta) to C(summary).
         type: dict
         version_added: "1.5.0"
 '''
@@ -126,7 +133,11 @@ waf_rule:
     returned: when I(waf_rule_uuid) is set
     version_added: "1.5.0"
 metrics:
-    description: One entry per metric in I(metrics), keyed by metric name.
+    description:
+        - One entry per metric in I(metrics), keyed by metric name.
+        - C(domain) is the one of the zone; C(from) and C(to) of a metric other than C(summary) are the window of
+          I(metrics_minutes) computed on the controller (the last 30 seconds are left out, as the API does), not
+          read from the API.
     type: dict
     returned: when I(metrics) is set
     version_added: "1.5.0"
@@ -135,9 +146,10 @@ metrics:
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list
+from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_cdn_metrics
 
 
-def gather_extra(module, api, zone_uuid):
+def gather_extra(module, api, zone_uuid, zone=None):
     gather = module.params['gather']
     per_zone = [g for g in gather if g != 'plans']
     for opt in ('rule_uuid', 'waf_rule_uuid', 'metrics'):
@@ -159,8 +171,15 @@ def gather_extra(module, api, zone_uuid):
     if module.params.get('waf_rule_uuid'):
         extra['waf_rule'] = api.get('%s/waf-rules/%s' % (base, module.params['waf_rule_uuid']))
     if module.params.get('metrics'):
-        params = dict(module.params.get('metrics_filters') or {}, minutes=module.params['metrics_minutes'])
-        extra['metrics'] = dict((m, api.get('%s/metrics/%s' % (base, m), params=params)) for m in module.params['metrics'])
+        # The metrics are read from the public GraphQL schema and given in the shape of the old REST routes.
+        domain = (zone or {}).get('domain')
+        minutes = module.params['metrics_minutes']
+        filters = module.params.get('metrics_filters') or {}
+        try:
+            extra['metrics'] = dict(
+                (m, cubepath_cdn_metrics.fetch(api, zone_uuid, domain, m, minutes, filters)) for m in module.params['metrics'])
+        except cubepath_cdn_metrics.FilterError as error:
+            module.fail_json(msg='API request failed: GET %s/metrics - %s' % (base, error))
     return extra
 
 
@@ -184,10 +203,11 @@ def main():
     api = CubePathAPI(module)
 
     zone_uuid = module.params.get('zone_uuid')
-    extra = gather_extra(module, api, zone_uuid)
     if zone_uuid:
         result = api.get('/cdn/zones/%s' % zone_uuid)
+        extra = gather_extra(module, api, zone_uuid, result)
         module.exit_json(changed=False, zones=[result], **extra)
+    extra = gather_extra(module, api, zone_uuid)
 
     result = api.get('/cdn/zones')
     if isinstance(result, list):

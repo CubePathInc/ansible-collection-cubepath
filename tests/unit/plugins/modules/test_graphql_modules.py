@@ -1,0 +1,241 @@
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+from __future__ import absolute_import, division, print_function
+__metaclass__ = type
+
+# The info modules that read the public GraphQL schema: they send GraphQL (never the old REST route), keep
+# their options and give the REST-shaped output.
+
+import json
+import os
+
+from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_cdn_metrics
+from ansible_collections.cubepathinc.cloud.plugins.modules import (
+    cdn_zone_info, ddos_traffic_info, kubernetes_info, object_storage_info,
+)
+
+FIXTURES = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'fixtures', 'restshape')
+GRAPHQL = ('POST', '/graphql')
+ZONE = '3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f'
+CLUSTER = '9e8d7c6b-5a49-4382-9a1b-0c1d2e3f4a5b'
+
+
+def fixture(route, name='graphql.response.json'):
+    with open(os.path.join(FIXTURES, route, name)) as f:
+        return json.load(f)
+
+
+def graphql_calls(api):
+    return [c[2] for c in api.calls if c[1] == '/graphql']
+
+
+def rest_calls(api):
+    return [c for c in api.calls if c[1] != '/graphql']
+
+
+def answers(*routes):
+    """One GraphQL answer made of the data of several fixtures, whichever field the query asks for."""
+    data = {}
+    for route in routes:
+        data.update(fixture(route)['data'])
+    return lambda payload, params: dict((k, v) for k, v in data.items() if k in payload['query'])
+
+
+def test_zone_metrics_are_read_from_graphql_with_the_domain_of_the_zone(run):
+    status, result, api = run(cdn_zone_info, {
+        'zone_uuid': ZONE, 'metrics': ['summary', 'top-urls'], 'metrics_minutes': 30,
+        'metrics_filters': {'limit': 4},
+    }, {
+        ('GET', '/cdn/zones/%s' % ZONE): {'uuid': ZONE, 'domain': 'www.shop.example'},
+        GRAPHQL: answers('cdn-metrics-summary', 'cdn-metrics-top-urls'),
+    })
+    assert status == 'exit' and not result['changed']
+    assert result['zones'] == [{'uuid': ZONE, 'domain': 'www.shop.example'}]
+    summary, top = result['metrics']['summary'], result['metrics']['top-urls']
+    assert summary['domain'] == top['domain'] == 'www.shop.example'
+    assert summary['zone_uuid'] == ZONE and summary['period_minutes'] == 30
+    assert summary['from'] == '2026-12-01T09:29:30Z' and summary['total_requests'] == 1013100
+    assert top['data'][0] == {'url': '/', 'requests': 210000, 'bandwidth': 9100000000}
+    # no REST metrics route: only the zone is read from REST
+    assert [c[1] for c in rest_calls(api)] == ['/cdn/zones/%s' % ZONE]
+    variables = [v['variables'] for v in graphql_calls(api)]
+    assert variables[0] == {'zoneUuid': ZONE, 'minutes': 30}
+    assert variables[1] == {'zoneUuid': ZONE, 'minutes': 30, 'limit': 4}
+
+
+def test_zone_metrics_a_graphql_refusal_ends_the_module_and_no_rest_route_is_tried(monkeypatch, set_module_args):
+    from ansible.module_utils import basic
+    from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_api
+
+    class Failed(Exception):
+        pass
+
+    sent = []
+
+    class Answer(object):
+        def __init__(self, body):
+            self.body = json.dumps(body).encode()
+
+        def getcode(self):
+            return 200
+
+        def read(self):
+            return self.body
+
+    def open_url(url, method=None, headers=None, data=None, timeout=None, validate_certs=None):
+        sent.append((method, url))
+        if url.endswith('/graphql'):
+            return Answer({'errors': [{'message': 'cdn_visitors:view is needed', 'extensions': {
+                'code': 'FORBIDDEN', 'reason': 'visitor_permission', 'field': 'cdnTopUserAgents'}}]})
+        return Answer({'uuid': ZONE, 'domain': 'www.shop.example'})
+
+    def fail_json(self, **kwargs):
+        raise Failed(kwargs)
+
+    monkeypatch.setattr(cubepath_api, 'open_url', open_url)
+    monkeypatch.setattr(basic.AnsibleModule, 'fail_json', fail_json)
+    set_module_args({'api_token': 't', 'api_url': 'https://api.example.test', 'zone_uuid': ZONE,
+                     'metrics': ['top-user-agents']})
+    try:
+        cdn_zone_info.main()
+    except Failed as error:
+        failure = error.args[0]
+    else:
+        raise AssertionError('the module did not fail')
+    assert failure['msg'] == ('API request failed: POST https://api.example.test/graphql - '
+                              'cdn_visitors:view is needed (visitor_permission)')
+    assert failure['status'] == 403
+    assert sent == [('GET', 'https://api.example.test/cdn/zones/%s' % ZONE),
+                    ('POST', 'https://api.example.test/graphql')]
+
+
+def test_zone_metrics_a_bad_status_range_is_refused_like_the_rest_route(run):
+    status, result, api = run(cdn_zone_info, {
+        'zone_uuid': ZONE, 'metrics': ['summary'], 'metrics_filters': {'status_range': '9xx'},
+    }, {('GET', '/cdn/zones/%s' % ZONE): {'domain': 'a.example'}})
+    assert status == 'fail' and 'status_range must be one of 2xx, 3xx, 4xx, 5xx' in result['msg']
+    assert graphql_calls(api) == []
+
+
+def test_zone_metrics_filters_become_the_graphql_filter():
+    query, variables, field, key = cubepath_cdn_metrics.build_request('top-urls', ZONE, 60, {
+        'country': 'es, us', 'asn': '64496,64497', 'status_range': '4xx', 'cache_status': 'miss',
+        'device_type': 'bot', 'path_prefix': '/static', 'host': 'a.example', 'method': 'GET,POST', 'pop': 'BCN01',
+        'rule': 'r1', 'client_ip': '192.0.2.7', 'referer_host': '-', 'http_version': '2', 'tls_version': '1.3',
+        'content_type': 'image/', 'ja4': 'abc', 'limit': 5, 'from': '2026-12-01T09:00:00Z', 'to': 1796119170,
+    })
+    assert field == 'cdnTopUrls' and key == 'top-urls'
+    assert variables == {
+        'zoneUuid': ZONE, 'minutes': 60, 'from': 1796115600, 'to': 1796119170, 'limit': 5,
+        'filter': {
+            'countries': ['ES', 'US'], 'asns': [64496, 64497], 'statusRange': {'min': 400, 'max': 500},
+            'cacheStatus': 'MISS', 'deviceType': 'BOT', 'pathPrefix': '/static', 'hosts': ['a.example'],
+            'methods': ['GET', 'POST'], 'pops': ['BCN01'], 'rules': ['r1'], 'clientIp': '192.0.2.7',
+            'refererHost': '-', 'httpVersions': ['2'], 'tlsVersions': ['1.3'], 'contentTypes': ['image/'],
+            'ja4s': ['abc'],
+        },
+    }
+    assert 'from: $from' in query and 'filter: $filter' in query
+
+
+def test_a_status_wins_over_the_range_and_a_route_leaves_out_its_own_breakdown():
+    _, variables, _, _ = cubepath_cdn_metrics.build_request(
+        'top-urls', ZONE, 60, {'status': '404', 'status_range': '5xx'})
+    assert variables['filter'] == {'statuses': [404]}
+    for metric, ignored in (('top-countries', {'country': 'ES'}), ('top-asn', {'asn': '1'}), ('pops', {'pop': 'BCN'}),
+                            ('status-codes', {'status': '200', 'status_range': '2xx'}),
+                            ('blocked', {'cache_status': 'HIT', 'status': '403'})):
+        assert 'filter' not in cubepath_cdn_metrics.build_request(metric, ZONE, 60, ignored)[1]
+
+
+def test_bandwidth_by_region_and_summary_compare_are_options_of_the_filters():
+    query, variables, field, key = cubepath_cdn_metrics.build_request('bandwidth', ZONE, 30, {'group_by': 'region'})
+    assert (field, key) == ('cdnBandwidthByRegion', 'bandwidth-region') and 'intervalSeconds' not in variables
+    query, variables, field, key = cubepath_cdn_metrics.build_request('summary', ZONE, 30, {'compare': 'previous_period'})
+    assert variables['compare'] == 'PREVIOUS_PERIOD' and 'previous {' in query and 'delta {' in query
+
+
+def test_ddos_stats_and_packets_read_graphql(run):
+    body = fixture('ddos-traffic-stats', 'rest.request.json')['body']
+    status, result, api = run(ddos_traffic_info, {
+        'query': 'stats', 'start_time': body['start_time'], 'end_time': body['end_time'],
+        'destination_ips': body['destination_ips'], 'interval': body['interval'],
+    }, {GRAPHQL: answers('ddos-traffic-stats')})
+    assert status == 'exit'
+    assert result['traffic'] == fixture('ddos-traffic-stats', 'rest.response.json')
+    assert rest_calls(api) == []
+    assert graphql_calls(api)[0]['variables'] == fixture('ddos-traffic-stats', 'graphql.variables.json')
+
+    status, result, api = run(ddos_traffic_info, {
+        'query': 'packets', 'destination_ip': '192.0.2.50', 'start_time': '2026-12-01T09:00:00Z',
+        'end_time': '2026-12-01T10:00:00Z', 'filters': {'include_protocols': ['udp'], 'limit': 100},
+    }, {GRAPHQL: answers('ddos-traffic-capture')})
+    assert status == 'exit' and result['traffic']['total_logs'] == 2
+    assert result['traffic']['logs'][1]['action'] == 'PASS' and result['traffic']['logs'][1]['src_country'] == 'US'
+    sent = graphql_calls(api)[0]['variables']['filter']
+    assert sent['includeProtocols'] == ['UDP'] and sent['limit'] == 100
+
+
+def test_ddos_capture_keeps_the_exact_edges_and_the_empty_port_list():
+    from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_ddos_traffic as t
+    rows = fixture('ddos-traffic-capture')['data']['ddosTrafficCapture']
+    start, end = '2026-12-01T09:41:02.500000Z', '2026-12-01T09:41:03Z'
+    variables, empty, start_text, end_text, low, high = t.capture_filter('192.0.2.50', start, end, {})
+    assert (variables['startTime'], variables['endTime'], variables['limit']) == (1796118062, 1796118063, 20000)
+    out = t.capture_to_rest(rows, start_text, end_text, low, high)
+    # only the packet of 09:41:02.900001 is inside the exact window
+    assert [log['src_ip'] for log in out['logs']] == ['203.0.113.9'] and out['start_time'] == '2026-12-01T09:41:02.500000+00:00'
+    _, empty, _, _, _, _ = t.capture_filter('192.0.2.50', start, end, {'include_dst_ports': [70000]})
+    assert empty
+    variables, empty, _, _, _, _ = t.capture_filter('192.0.2.50', start, end, {'exclude_dst_ports': [70000, 53, 53]})
+    assert not empty and variables['excludeDstPorts'] == [53]
+
+
+def test_ddos_stats_without_the_edge_side(run):
+    data = fixture('ddos-traffic-stats')['data']
+    data['ddosTrafficStats']['edge'] = None
+    status, result, api = run(ddos_traffic_info, {
+        'query': 'stats', 'start_time': '2026-12-01T09:00:00Z', 'end_time': '2026-12-01T09:02:00Z',
+    }, {GRAPHQL: data})
+    traffic = result['traffic']
+    assert traffic['edge_available'] is False and traffic['total_packets'] is None
+    assert traffic['buckets'][1]['total_count'] is None and traffic['buckets'][1]['dropped_count'] == 52000
+
+
+def test_kubernetes_metrics_read_graphql(run):
+    cluster = {'uuid': CLUSTER, 'name': 'prod'}
+    data = fixture('kubernetes-node-metrics')['data']
+    data['kubernetesCluster']['nodes'][0]['allocatable'] = {'cpuM': 2000}
+    status, result, api = run(kubernetes_info, {
+        'cluster': 'prod', 'gather': ['metrics', 'node_metrics'], 'node_name': 'worker-1', 'time_range': '1h',
+    }, {
+        ('GET', '/kubernetes/'): [cluster], ('GET', '/kubernetes'): [cluster],
+        ('GET', '/kubernetes/%s' % CLUSTER): cluster,
+        GRAPHQL: lambda payload, params: data if 'nodes' in payload['query'] else fixture('kubernetes-metrics')['data'],
+    })
+    assert status == 'exit', result
+    assert result['metrics'] == fixture('kubernetes-metrics', 'rest.response.json')
+    assert result['node_metrics']['metrics']['cpu_m'] == [[1796116800, 400.0], [1796117100, 500.0], [1796117400, 450.0]]
+    assert not [c for c in rest_calls(api) if c[1].endswith('/metrics')]
+    assert graphql_calls(api)[0]['variables'] == {'uuid': CLUSTER, 'range': 'H1'}
+
+
+def test_kubernetes_node_metrics_of_an_unknown_node_fail_like_a_404(run):
+    cluster = {'uuid': CLUSTER, 'name': 'prod'}
+    status, result, api = run(kubernetes_info, {
+        'cluster': 'prod', 'gather': ['node_metrics'], 'node_name': 'worker-9',
+    }, {
+        ('GET', '/kubernetes/'): [cluster], ('GET', '/kubernetes'): [cluster],
+        GRAPHQL: lambda payload, params: fixture('kubernetes-node-metrics')['data'],
+    })
+    assert status == 'fail' and 'worker-9/metrics - Node not found' in result['msg']
+
+
+def test_object_storage_usage_reads_graphql_with_its_filters(run):
+    status, result, api = run(object_storage_info, {
+        'gather': ['usage'], 'period': '2026-11', 'project_id': 12, 'tier': 'standard', 'tags': {'env': 'prod'},
+    }, {GRAPHQL: answers('object-storage-usage')})
+    assert status == 'exit'
+    assert result['usage'] == fixture('object-storage-usage', 'rest.response.json')
+    assert graphql_calls(api)[0]['variables'] == {
+        'period': '2026-11', 'projectId': '12', 'tier': 'standard', 'tag': ['env=prod']}
+    assert [c for c in rest_calls(api) if 'usage' in c[1]] == []

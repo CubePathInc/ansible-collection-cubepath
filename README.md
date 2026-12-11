@@ -24,7 +24,7 @@ Every request, REST or GraphQL, carries `User-Agent: CubePathAnsible/<version>` 
 
 ### GraphQL reads (unreleased)
 
-The traffic and usage reads of four info modules go to the public GraphQL API (`POST /graphql`, the same API
+The traffic, usage and metrics reads of five info modules go to the public GraphQL API (`POST /graphql`, the same API
 token) instead of the REST routes they used before. Options and output are the same; a failure ends the task with
 the message of the API (there is no fallback to the REST route). The token needs the scope of the data:
 
@@ -33,6 +33,7 @@ the message of the API (there is no fallback to the REST route). The token needs
 | `cdn_zone_info` `metrics` | `cdnSummary`, `cdnRequests`, `cdnBandwidth`, `cdnBandwidthByRegion`, `cdnCache`, `cdnStatusCodes`, `cdnTopUrls`, `cdnTopCountries`, `cdnTopAsns`, `cdnTopUserAgents`, `cdnBlocked`, `cdnPops`, `cdnFileExtensions` | `cdn:read` (`top-user-agents` also needs the `cdn_visitors:view` permission) |
 | `ddos_traffic_info` | `ddosTrafficCapture`, `ddosTrafficStats` | `ddos:read` (packets: at most 20000 per query) |
 | `kubernetes_info` `metrics`, `node_metrics` | `kubernetesCluster { metrics, nodes { metrics, vps { metrics } } }` | `kubernetes:read` |
+| `managed_database_info` `metrics`, and `engine_version`, `health`, `metrics_available`, `nodes` of `managed_database` | `managedDatabase { metrics, engineVersion, metricsAvailable, health, nodes }` | `managed_database:read` |
 | `object_storage_info` `usage` | `objectStorageUsage` | `object_storage:read` |
 
 The data of a metric that GraphQL does not carry is rebuilt as the REST route did: `domain` comes from the zone and
@@ -40,6 +41,11 @@ The data of a metric that GraphQL does not carry is rebuilt as the REST route di
 seconds are left out); `country_name` of `top-countries` is the country code. `ddos_attack_info` still reads the
 traffic graph of an attack through REST: it is not data of the platform (it comes from an external API) and the
 GraphQL API has no field for it.
+
+`managed_database_info`: the rest of the detail (name, plan, endpoint, backups) stays REST and the four blocks of the
+metrics store are put over it, with the same keys; `health.details` holds only the keys the engine has. `time_range` is one of
+`1h 3h 6h 12h 24h 3d 7d 30d` (REST took any `<n>h` or `<n>d`; another value fails before the request) and the result of
+`metrics` has `step`. With the metrics store down the task fails (`METRICS_UNAVAILABLE`), where REST answered empty series.
 
 ## Modules
 

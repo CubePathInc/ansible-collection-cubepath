@@ -10,13 +10,14 @@ import os
 
 from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_cdn_metrics
 from ansible_collections.cubepathinc.cloud.plugins.modules import (
-    cdn_zone_info, ddos_traffic_info, kubernetes_info, object_storage_info,
+    cdn_zone_info, ddos_traffic_info, kubernetes_info, managed_database_info, object_storage_info,
 )
 
 FIXTURES = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'fixtures', 'restshape')
 GRAPHQL = ('POST', '/graphql')
 ZONE = '3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f'
 CLUSTER = '9e8d7c6b-5a49-4382-9a1b-0c1d2e3f4a5b'
+MDB = '5b4a3928-1716-4504-b3a2-918273645546'
 
 
 def fixture(route, name='graphql.response.json'):
@@ -239,3 +240,60 @@ def test_object_storage_usage_reads_graphql_with_its_filters(run):
     assert graphql_calls(api)[0]['variables'] == {
         'period': '2026-11', 'projectId': '12', 'tier': 'standard', 'tag': ['env=prod']}
     assert [c for c in rest_calls(api) if 'usage' in c[1]] == []
+
+
+def mdb_routes(graphql):
+    detail = {'uuid': MDB, 'name': 'app-db', 'engine': 'postgresql', 'status': 'active', 'replicas': 3,
+              'engine_version': 'STALE', 'health': {'up': False}, 'nodes': [], 'metrics_available': False}
+    routes = {('GET', '/managed-databases/'): [detail], ('GET', '/managed-databases'): [detail],
+              ('GET', '/managed-databases/%s' % MDB): detail}
+    routes[GRAPHQL] = graphql
+    return routes
+
+
+def mdb_answers(payload, params):
+    """Both fixtures answer the field managedDatabase: the one of the operation asked for."""
+    route = 'managed-database-metrics' if 'ManagedDatabaseMetrics' in payload['query'] else 'managed-database-detail'
+    return fixture(route)['data']
+
+
+def test_managed_database_blocks_and_metrics_read_graphql(run):
+    status, result, api = run(managed_database_info, {
+        'managed_database': 'app-db', 'gather': ['metrics'], 'metrics': ['cpu', 'connections'], 'time_range': '1h',
+    }, mdb_routes(mdb_answers))
+    assert status == 'exit', result
+    expected = fixture('managed-database-detail', 'rest.response.json')
+    detail = result['managed_database']
+    for key in ('engine_version', 'health', 'metrics_available', 'nodes'):
+        assert detail[key] == expected[key]
+    # the inventory of the detail is the one of REST, untouched
+    assert detail['name'] == 'app-db' and detail['replicas'] == 3
+    assert result['metrics'] == fixture('managed-database-metrics', 'rest.response.json')
+    assert not [c for c in rest_calls(api) if c[1].endswith('/metrics')]
+    sent = graphql_calls(api)
+    assert sent[0]['variables'] == {'uuid': MDB}
+    # the fixture names made-up series (cpu_usage); the module only takes the names of its choices
+    assert sent[1]['variables'] == dict(fixture('managed-database-metrics', 'graphql.variables.json'), metrics=['cpu', 'connections'])
+
+
+def test_managed_database_metrics_default_range_and_names(run):
+    status, result, api = run(managed_database_info, {
+        'managed_database': 'app-db', 'gather': ['metrics'],
+    }, mdb_routes(mdb_answers))
+    assert status == 'exit'
+    assert graphql_calls(api)[1]['variables'] == {'uuid': MDB, 'range': 'H1'}
+
+
+def test_managed_database_range_without_a_preset_fails_before_the_request(run):
+    status, result, api = run(managed_database_info, {
+        'managed_database': 'app-db', 'gather': ['metrics'], 'time_range': '2h',
+    }, mdb_routes(lambda payload, params: fixture('managed-database-detail')['data']))
+    assert status == 'fail' and 'time_range must be one of' in result['msg']
+    assert len(graphql_calls(api)) == 1  # only the state of the detail
+
+
+def test_managed_database_unknown_to_graphql_fails_like_a_404(run):
+    status, result, api = run(managed_database_info, {'managed_database': 'app-db'},
+                              mdb_routes(lambda payload, params: {'managedDatabase': None}))
+    assert status == 'fail' and 'Managed database not found' in result['msg']
+    assert [c for c in rest_calls(api) if c[1].endswith('/health')] == []

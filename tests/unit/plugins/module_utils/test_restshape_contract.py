@@ -75,7 +75,7 @@ CDN_ROUTES = [r for r in routes() if r.startswith('cdn-metrics-') and r != 'cdn-
 def test_every_fixture_of_the_collection_is_covered():
     covered = set(CDN_ROUTES) | {
         'ddos-traffic-capture', 'ddos-traffic-stats', 'kubernetes-metrics', 'kubernetes-node-metrics',
-        'object-storage-usage',
+        'object-storage-usage', 'managed-database-metrics', 'managed-database-detail',
     }
     # top-ja4 is not one of the metrics of cdn_zone_info (no module option asks for it)
     assert set(routes()) == covered | {'cdn-metrics-top-ja4'}
@@ -172,3 +172,36 @@ def test_object_storage_usage_keeps_its_rest_output():
     assert api.calls[0][1] == {'period': period}
     assert without_nulls(api.calls[0][1]) == without_nulls(load(route, 'graphql.variables.json'))
     assert out == load(route, 'rest.response.json')
+
+
+def test_managed_database_metrics_keep_their_rest_output():
+    route = 'managed-database-metrics'
+    api = FakeAPI(load(route, 'graphql.response.json')['data'])
+    request = load(route, 'rest.request.json')
+    out = cubepath_metrics_graphql.managed_database_metrics(
+        api, load(route, 'graphql.variables.json')['uuid'], request['query']['time_range'],
+        request['query']['metrics'].split(','))
+    assert api.calls[0][1] == load(route, 'graphql.variables.json')
+    assert root_field(api.calls[0][0]) == fixture_query_root(route)
+    assert out == load(route, 'rest.response.json')
+
+
+def test_managed_database_state_keeps_its_rest_output():
+    route = 'managed-database-detail'
+    api = FakeAPI(load(route, 'graphql.response.json')['data'])
+    out = cubepath_metrics_graphql.managed_database_state(api, load(route, 'graphql.variables.json')['uuid'])
+    assert api.calls[0][1] == load(route, 'graphql.variables.json')
+    assert out == load(route, 'rest.response.json')
+
+
+def test_managed_database_state_when_the_metrics_are_down_or_never_polled():
+    down = cubepath_metrics_graphql.mdb_state_to_rest(
+        {'engineVersion': None, 'metricsAvailable': False, 'health': None, 'nodes': []})
+    assert down == {'engine_version': None, 'health': None, 'metrics_available': False, 'nodes': []}
+    clickhouse = cubepath_metrics_graphql.mdb_state_to_rest({
+        'engineVersion': '25.8', 'metricsAvailable': True, 'nodes': [],
+        'health': {'polledAt': 5, 'up': True, 'role': None, 'nodesTotal': None, 'nodesUp': None,
+                   'details': {'queriesRunning': 2, 'mergesRunning': 0, 'rdbBgsaveOk': None, 'aofWriteOk': True}},
+    })
+    assert clickhouse['health']['role'] is None and clickhouse['health']['nodes_total'] is None
+    assert clickhouse['health']['details'] == {'queries_running': 2, 'merges_running': 0, 'aof_write_ok': True}

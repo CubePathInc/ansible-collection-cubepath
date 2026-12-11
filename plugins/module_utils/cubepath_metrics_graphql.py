@@ -5,7 +5,9 @@ __metaclass__ = type
 # Kubernetes cluster and node metrics, and the Object Storage usage of a month, read from the public GraphQL
 # schema and given back in the shape of the REST routes they replace (`/kubernetes/{uuid}/metrics`,
 # `/kubernetes/{uuid}/nodes/{name}/metrics` and `/object-storage/usage`), so the output of `kubernetes_info`
-# and `object_storage_info` does not change.
+# and `object_storage_info` does not change. The metrics of a managed database (`/managed-databases/{uuid}/metrics`)
+# and the blocks `engine_version`, `health`, `metrics_available` and `nodes` of its detail are read the same way
+# from `ManagedDatabase`, for `managed_database_info`.
 
 import time
 
@@ -55,7 +57,33 @@ USAGE_QUERY = '''query ObjectStorageUsage($period: String, $projectId: ID, $tier
 }'''
 
 
+MDB_METRICS_QUERY = '''query ManagedDatabaseMetrics($uuid: ID!, $range: TimeRange!, $metrics: [String!]) {
+  managedDatabase(uuid: $uuid) {
+    metrics(range: $range, metrics: $metrics) { start end step series { name unit points { ts value } } }
+  }
+}'''
+MDB_STATE_QUERY = '''query ManagedDatabaseState($uuid: ID!) {
+  managedDatabase(uuid: $uuid) {
+    engineVersion
+    metricsAvailable
+    health {
+      polledAt up role version uptimeS connections maxConnections threadsRunning dataBytes latencyMs errorKind nodesTotal nodesUp
+      details { idleInTx lockWaiters longestTxS xidAge walArchiveReady slotRetainedBytes lastArchivedTs memoryUsed memoryMax blockedClients keys connectedReplicas rdbChanges rdbLastSaveTs rdbBgsaveOk aofWriteOk masterLinkOk queriesRunning mergesRunning maxPartsPerPartition memoryTracking memoryResident topics partitions groups lagMax lagTotal logBytes }
+    }
+    nodes { ordinal status version role up replicationState lagSeconds lagBytes polledAt }
+  }
+}'''
+
+
 class NodeNotFound(Exception):
+    pass
+
+
+class DatabaseNotFound(Exception):
+    pass
+
+
+class UnsupportedRange(Exception):
     pass
 
 
@@ -134,3 +162,47 @@ def usage(api, period=None, project_id=None, tier=None, tags=None):
     """The usage of a month; `tags` is the repeated tag filter (`key` or `key=value`)."""
     data = api.graphql(USAGE_QUERY, usage_variables(period, project_id, tier, tags))
     return usage_to_rest(data['objectStorageUsage'])
+
+
+def mdb_variables(uuid, time_range, names):
+    if time_range not in TIME_RANGES:
+        raise UnsupportedRange(time_range)
+    variables = {'uuid': uuid, 'range': TIME_RANGES[time_range]}
+    if names:
+        variables['metrics'] = list(names)
+    return variables
+
+
+def managed_database_metrics(api, uuid, time_range, names=None):
+    """The series of a managed database as `/managed-databases/{uuid}/metrics` gave them."""
+    data = api.graphql(MDB_METRICS_QUERY, mdb_variables(uuid, time_range or '1h', names))
+    if not data.get('managedDatabase'):
+        raise DatabaseNotFound(uuid)
+    result = data['managedDatabase']['metrics']
+    return {'start': result['start'], 'end': result['end'], 'step': result['step'], 'metrics': _series(result)}
+
+
+def mdb_state_to_rest(database):
+    """engine_version, health, metrics_available and nodes in the shape of the detail route.
+
+    `details` is a dict of the keys the engine has: the null ones of the flat GraphQL type are left out.
+    """
+    health = None
+    if database.get('health'):
+        health = snake_keys(dict((k, v) for k, v in database['health'].items() if k != 'details'))
+        details = database['health'].get('details')
+        health['details'] = (
+            dict((k, v) for k, v in snake_keys(details).items() if v is not None) if details is not None else None)
+    return {
+        'engine_version': database.get('engineVersion'),
+        'health': health,
+        'metrics_available': database.get('metricsAvailable', True),
+        'nodes': [snake_keys(n) for n in database.get('nodes') or []],
+    }
+
+
+def managed_database_state(api, uuid):
+    data = api.graphql(MDB_STATE_QUERY, {'uuid': uuid})
+    if not data.get('managedDatabase'):
+        raise DatabaseNotFound(uuid)
+    return mdb_state_to_rest(data['managedDatabase'])

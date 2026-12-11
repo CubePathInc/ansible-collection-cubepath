@@ -9,6 +9,8 @@ short_description: Get Managed Database information from CubePath Cloud
 description:
     - List managed databases, the engines and the plan catalog, or read one database in detail with its logical
       databases, users, configuration, connection credentials and metrics.
+    - The C(engine_version), C(health), C(metrics_available) and C(nodes) of RV(managed_database) and the C(metrics)
+      are read from the public GraphQL API (same keys and output as the REST routes had; the inventory stays REST).
 version_added: "1.5.0"
 author: CubePath (@cubepath)
 extends_documentation_fragment:
@@ -42,7 +44,9 @@ options:
         elements: str
         choices: [connections, cpu, memory, replication_lag]
     time_range:
-        description: Time range of the metrics, for example C(1h), C(24h), C(7d) or C(30d).
+        description:
+            - Time range of the metrics, one of C(1h), C(3h), C(6h), C(12h), C(24h), C(3d), C(7d) or C(30d).
+            - Another value fails the module before any request.
         type: str
         default: 1h
 '''
@@ -130,6 +134,7 @@ metrics:
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list
+from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_metrics_graphql
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_managed_database import list_instances, list_plans
 
 
@@ -166,7 +171,13 @@ def main():
         if match is None:
             module.fail_json(msg='Managed database %s not found' % ref)
         base = '/managed-databases/%s' % match['uuid']
-        result['managed_database'] = api.get(base)
+        # The blocks of the metrics store are read from GraphQL and put over the detail, where REST had them.
+        detail = api.get(base)
+        try:
+            detail.update(cubepath_metrics_graphql.managed_database_state(api, match['uuid']))
+        except cubepath_metrics_graphql.DatabaseNotFound:
+            module.fail_json(msg='API request failed: GET %s - Managed database not found' % base)
+        result['managed_database'] = detail
         if 'databases' in gather:
             result['databases'] = api.get('%s/databases' % base)
         if 'users' in gather:
@@ -184,10 +195,14 @@ def main():
                  if e.get('role') == 'schema_registry'), None)
             result['credentials'] = credentials
         if 'metrics' in gather:
-            params = {'time_range': module.params['time_range']}
-            if module.params.get('metrics'):
-                params['metrics'] = ','.join(module.params['metrics'])
-            result['metrics'] = api.get('%s/metrics' % base, params=params)
+            try:
+                result['metrics'] = cubepath_metrics_graphql.managed_database_metrics(
+                    api, match['uuid'], module.params['time_range'], module.params.get('metrics'))
+            except cubepath_metrics_graphql.UnsupportedRange:
+                module.fail_json(msg='time_range must be one of %s, got %s'
+                                 % (', '.join(sorted(cubepath_metrics_graphql.TIME_RANGES)), module.params['time_range']))
+            except cubepath_metrics_graphql.DatabaseNotFound:
+                module.fail_json(msg='API request failed: GET %s/metrics - Managed database not found' % base)
 
     module.exit_json(**result)
 

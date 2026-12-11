@@ -272,7 +272,7 @@ def test_managed_database_blocks_and_metrics_read_graphql(run):
     assert not [c for c in rest_calls(api) if c[1].endswith('/metrics')]
     sent = graphql_calls(api)
     assert sent[0]['variables'] == {'uuid': MDB}
-    # the fixture names made-up series (cpu_usage); the module only takes the names of its choices
+    # the fixture names real MDB series (cpu, connections); the module takes the names of its choices
     assert sent[1]['variables'] == dict(fixture('managed-database-metrics', 'graphql.variables.json'), metrics=['cpu', 'connections'])
 
 
@@ -282,6 +282,16 @@ def test_managed_database_metrics_default_range_and_names(run):
     }, mdb_routes(mdb_answers))
     assert status == 'exit'
     assert graphql_calls(api)[1]['variables'] == {'uuid': MDB, 'range': 'H1'}
+
+
+def test_managed_database_metrics_names_are_not_a_closed_list(run):
+    # F15-PLAN-03: replication_lag_s, selects... were refused by the module's choices
+    names = ['replication_lag_s', 'replication_lag_bytes', 'selects', 'cpu_usage']
+    status, result, api = run(managed_database_info, {
+        'managed_database': 'app-db', 'gather': ['metrics'], 'metrics': names,
+    }, mdb_routes(mdb_answers))
+    assert status == 'exit', result
+    assert graphql_calls(api)[1]['variables']['metrics'] == names
 
 
 def test_managed_database_range_without_a_preset_fails_before_the_request(run):

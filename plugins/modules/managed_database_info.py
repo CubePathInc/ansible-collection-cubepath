@@ -39,10 +39,19 @@ options:
         type: str
         choices: [mysql, postgresql, valkey, clickhouse, kafka]
     metrics:
-        description: Metrics to return with C(metrics) in I(gather). All of them by default.
+        description:
+            - Names of the series to return with C(metrics) in I(gather). All the default ones of the engine if omitted.
+            - The names are those of the engine, the server refuses the ones it does not know with a 400.
+            - Series of every engine are C(cpu_usage), C(memory_usage), C(disk_read_usage), C(disk_write_usage),
+              C(network_receive_usage) and C(network_transmit_usage), and also (on request) C(disk_space_used),
+              C(disk_space_total), C(disk_space_usage), C(memory_real_used), C(memory_real_total),
+              C(memory_real_usage) and C(oom_kills).
+            - Clusters of several nodes of MySQL, PostgreSQL and Valkey add C(replication_lag_s),
+              C(replication_lag_bytes) and C(quorum).
+            - The engine series are for example C(selects), C(queries) and C(inserts) on ClickHouse, C(topics),
+              C(lag_max) and C(lag_total) on Kafka, and the connections of the engine on the others.
         type: list
         elements: str
-        choices: [connections, cpu, memory, replication_lag]
     time_range:
         description:
             - Time range of the metrics, one of C(1h), C(3h), C(6h), C(12h), C(24h), C(3d), C(7d) or C(30d).
@@ -146,7 +155,7 @@ def main():
                     choices=['plans', 'engines', 'databases', 'users', 'topics', 'acls', 'config',
                              'credentials', 'metrics']),
         engine=dict(type='str', choices=['mysql', 'postgresql', 'valkey', 'clickhouse', 'kafka']),
-        metrics=dict(type='list', elements='str', choices=['connections', 'cpu', 'memory', 'replication_lag']),
+        metrics=dict(type='list', elements='str'),
         time_range=dict(type='str', default='1h'),
     )
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=True)

@@ -123,11 +123,11 @@ def test_ddos_capture_keeps_its_rest_output():
     assert not empty
     assert variables == load(route, 'graphql.variables.json')['filter']
     expected = load(route, 'rest.response.json')
-    # The packets of the fixture are later than the five minutes of its request; the edges are tested apart.
+    # The packets of the fixture are inside the five minutes of its request; the exact edges are tested apart.
     out = cubepath_ddos_traffic.capture_to_rest(api.data['ddosTrafficCapture'], start_text, end_text, 0, 1 << 62)
     assert out == expected
     out = cubepath_ddos_traffic.capture(api, ip, start, end, body)
-    assert out['logs'] == [] and out['total_logs'] == 0
+    assert out == expected and out['total_logs'] == 2
     assert api.calls[0][1] == {'filter': variables}
 
 
@@ -159,8 +159,8 @@ def test_kubernetes_node_metrics_keep_their_rest_output():
     assert api.calls[0][1]['range'] == 'H1'
     got = dict((k, v) for k, v in out['metrics'].items() if k in expected['metrics'])
     assert dict(out, metrics=got) == expected
-    # the other VPS series of the REST route are there, empty here because the fixture holds one
-    assert out['metrics']['vps_memory_usage'] == []
+    # the fixture holds the six VPS series of the REST route, so all of them are compared above
+    assert out['metrics']['vps_memory_usage'] == expected['metrics']['vps_memory_usage'] != []
     assert set(out['metrics']) == {'ready', 'cpu_m', 'mem_bytes'} | set('vps_%s' % n for n in cubepath_metrics_graphql.VPS_METRICS)
 
 

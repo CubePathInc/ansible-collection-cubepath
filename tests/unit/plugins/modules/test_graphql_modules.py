@@ -179,12 +179,12 @@ def test_ddos_stats_and_packets_read_graphql(run):
 def test_ddos_capture_keeps_the_exact_edges_and_the_empty_port_list():
     from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_ddos_traffic as t
     rows = fixture('ddos-traffic-capture')['data']['ddosTrafficCapture']
-    start, end = '2026-12-01T09:41:02.500000Z', '2026-12-01T09:41:03Z'
+    start, end = '2026-12-01T09:02:02.500000Z', '2026-12-01T09:02:03Z'
     variables, empty, start_text, end_text, low, high = t.capture_filter('192.0.2.50', start, end, {})
-    assert (variables['startTime'], variables['endTime'], variables['limit']) == (1796118062, 1796118063, 20000)
+    assert (variables['startTime'], variables['endTime'], variables['limit']) == (1796115722, 1796115723, 20000)
     out = t.capture_to_rest(rows, start_text, end_text, low, high)
-    # only the packet of 09:41:02.900001 is inside the exact window
-    assert [log['src_ip'] for log in out['logs']] == ['203.0.113.9'] and out['start_time'] == '2026-12-01T09:41:02.500000+00:00'
+    # only the packet of 09:02:02.900001 is inside the exact window
+    assert [log['src_ip'] for log in out['logs']] == ['203.0.113.9'] and out['start_time'] == '2026-12-01T09:02:02.500000+00:00'
     _, empty, _, _, _, _ = t.capture_filter('192.0.2.50', start, end, {'include_dst_ports': [70000]})
     assert empty
     variables, empty, _, _, _, _ = t.capture_filter('192.0.2.50', start, end, {'exclude_dst_ports': [70000, 53, 53]})

@@ -248,7 +248,7 @@
         "skills",
         "dashboard"
       ],
-      "note": "country_code is country (ISO alpha-2); country_name has no GraphQL field: the client maps the code to a name (Intl.DisplayNames or its own table).",
+      "note": "country_code is country (ISO alpha-2); country_name has no GraphQL field and the REST route fills it with the same code (country_name = country in cubepath-api), so there is no name to recover: a client that wants a display name maps the code itself (Intl.DisplayNames or its own table) and must not expect the REST one.",
       "graphql": {
         "fields": [
           "cdnTopCountries"
@@ -405,7 +405,7 @@
         "python-sdk",
         "ansible"
       ],
-      "note": "The node is one element of KubernetesCluster.nodes (filter by name in the client). Kubelet series are renamed: cpu_m (millicores) becomes cpu_usage (RATIO of the allocatable CPU: cpu_m / 2000 in this fixture, 2000 m being the node's allocatable), mem_bytes becomes memory_usage (same bytes), ready is the same. The REST vps_* series come from nodes.vps.metrics (names without the vps_ prefix; only cpu_usage is shown). The vps selection uses the VPSMetric enum value CPU_USAGE.",
+      "note": "The node is one element of KubernetesCluster.nodes (filter by name in the client). Kubelet series are renamed: cpu_m (millicores) becomes cpu_usage (RATIO of the allocatable CPU: cpu_m / 2000 in this fixture, 2000 m being the node's allocatable), mem_bytes becomes memory_usage (same bytes), ready is the same. The REST route always returns the six vps_* series (VPS_METRICS: cpu_usage, disk_read_usage, disk_write_usage, network_receive_usage, network_transmit_usage, memory_usage) next to the kubelet ones; they come from nodes.vps.metrics (names without the vps_ prefix). GraphQL returns only what `metrics:` lists, so a client that must give the same output as REST asks for all six VPSMetric values (CPU_USAGE, DISK_READ, DISK_WRITE, NETWORK_RECEIVE, NETWORK_TRANSMIT, MEMORY_USAGE), as this query does; asking only for [CPU_USAGE] drops five series.",
       "graphql": {
         "fields": [
           "kubernetesCluster"
@@ -418,26 +418,19 @@
       ]
     },
     {
-      "id": "object-storage-usage",
+      "id": "managed-database-detail",
       "rest": {
         "method": "GET",
-        "path": "/object-storage/usage"
+        "path": "/managed-databases/{database}"
       },
       "consumers": [
         "cubecli",
-        "go-sdk",
-        "node-sdk",
-        "php-sdk",
-        "python-sdk",
-        "terraform",
-        "ansible",
-        "skills",
-        "dashboard"
+        "ansible"
       ],
-      "note": "Parity to the cent is the condition of D32: every figure here is the same number in both. since/until are 'YYYY-MM-DDTHH:MM:SS' (UTC, no offset) in REST and Unix seconds in GraphQL. Bucket tags are a JSON object in REST and a list of {key, value} in GraphQL. project_id (REST query) is projectId (ID); tag is repeated `key` or `key=value`. The terraform data source keeps its own schema and maps these fields.",
+      "note": "Only the blocks F15 replaces: engine_version, health, metrics_available and nodes (the rest of the detail stays REST: name, plan, endpoint, backups...). camelCase becomes snake_case, polledAt, lastArchivedTs and the other timestamps stay Unix seconds, `details` is a dict in REST holding only the keys the engine has (the null ones of the flat GraphQL type are left out). In ClickHouse and Kafka the fields are the service's, as REST.",
       "graphql": {
         "fields": [
-          "objectStorageUsage"
+          "managedDatabase"
         ]
       }
     },
@@ -463,19 +456,26 @@
       }
     },
     {
-      "id": "managed-database-detail",
+      "id": "object-storage-usage",
       "rest": {
         "method": "GET",
-        "path": "/managed-databases/{database}"
+        "path": "/object-storage/usage"
       },
       "consumers": [
         "cubecli",
-        "ansible"
+        "go-sdk",
+        "node-sdk",
+        "php-sdk",
+        "python-sdk",
+        "terraform",
+        "ansible",
+        "skills",
+        "dashboard"
       ],
-      "note": "Only the blocks F15 replaces: engine_version, health, metrics_available and nodes (the rest of the detail stays REST: name, plan, endpoint, backups...). camelCase becomes snake_case, polledAt, lastArchivedTs and the other timestamps stay Unix seconds, `details` is a dict in REST holding only the keys the engine has (the null ones of the flat GraphQL type are left out). In ClickHouse and Kafka the fields are the service's, as REST.",
+      "note": "Parity to the cent is the condition of D32: every figure here is the same number in both. since/until are 'YYYY-MM-DDTHH:MM:SS' (UTC, no offset) in REST and Unix seconds in GraphQL. Bucket tags are a JSON object in REST and a list of {key, value} in GraphQL. project_id (REST query) is projectId (ID); tag is repeated `key` or `key=value`. The terraform data source keeps its own schema and maps these fields.",
       "graphql": {
         "fields": [
-          "managedDatabase"
+          "objectStorageUsage"
         ]
       }
     }

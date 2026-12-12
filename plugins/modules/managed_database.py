@@ -159,12 +159,20 @@ managed_database:
     returned: when I(state=present)
 '''
 
-import ipaddress
+import traceback
 
-from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.basic import AnsibleModule, missing_required_lib
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import wait_for
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_managed_database import find_instance, resolve_plan
+
+# ipaddress is in the standard library from Python 3.3; on Python 2.7 it is the ipaddress package.
+try:
+    import ipaddress
+    IPADDRESS_IMPORT_ERROR = None
+except ImportError:
+    ipaddress = None
+    IPADDRESS_IMPORT_ERROR = traceback.format_exc()
 
 # Statuses in which the database accepts day-2 operations.
 OPERABLE = ('active', 'degraded')
@@ -337,6 +345,8 @@ def main():
         mutually_exclusive=[('allowed_cidrs', 'open_to_any_address')],
         supports_check_mode=True,
     )
+    if IPADDRESS_IMPORT_ERROR:
+        module.fail_json(msg=missing_required_lib('ipaddress'), exception=IPADDRESS_IMPORT_ERROR)
     runner = Runner(module, CubePathAPI(module))
 
     md = find_instance(runner.api, module.params['name'])

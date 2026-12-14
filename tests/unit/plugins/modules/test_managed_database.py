@@ -401,6 +401,9 @@ def test_info_credentials_has_the_schema_registry_url(run):
         ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'events'}],
         ('GET', '/managed-databases/md-1'): dict(ACTIVE, name='events'),
         ('GET', '/managed-databases/md-1/credentials'): kafka,
+        # the health and nodes blocks of the detail come from GraphQL
+        ('POST', '/graphql'): {'managedDatabase': {'engineVersion': None, 'metricsAvailable': True, 'health': None,
+                                                   'nodes': []}},
     }
     status, result, api = run(managed_database_info, {'managed_database': 'events', 'gather': ['credentials']}, routes)
     assert status == 'exit' and result['credentials']['schema_registry_url'] == 'https://k1.example:8081'

@@ -39,7 +39,8 @@ detail, below). The token needs the scope of the data:
 
 The data of a metric that GraphQL does not carry is rebuilt as the REST route did: `domain` comes from the zone and
 `from`/`to` of the metrics other than `summary` are computed from the clock of the controller (the last 30
-seconds are left out); `country_name` of `top-countries` is the country code. `ddos_attack_info` still reads the
+seconds are left out); `country_name` of `top-countries` is the country code. `object_storage_info` `usage` keeps
+its keys, and whole numbers come without a decimal part (`2160`, not `2160.0`). `ddos_attack_info` still reads the
 traffic graph of an attack through REST: it is not data of the platform (it comes from an external API) and the
 GraphQL API has no field for it.
 

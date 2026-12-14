@@ -18,7 +18,8 @@ options:
     gather:
         description:
             - What to return.
-            - C(usage) is read from the public GraphQL API (same figures and output as before).
+            - C(usage) is read from the public GraphQL API, with the same keys as before. Whole numbers
+              come without a decimal part (C(2160), not C(2160.0)).
         type: list
         elements: str
         default: [tiers, buckets, access_keys]

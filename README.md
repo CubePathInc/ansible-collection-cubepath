@@ -49,6 +49,8 @@ read fails (an outage, a 429, a token without the scope), the task warns and kee
 so a play that reads the credentials, users, databases or configuration does not depend on GraphQL. `time_range` is one of
 `1h 3h 6h 12h 24h 3d 7d 30d` (REST took any `<n>h` or `<n>d`; another value fails before the request) and the result of
 `metrics` has `step`. With the metrics store down the task fails (`METRICS_UNAVAILABLE`), where REST answered empty series.
+`kubernetes_info` `metrics` and `node_metrics` fail the same way with the metrics store down (`METRICS_UNAVAILABLE`),
+where REST answered 200 with empty series.
 
 ## Modules
 

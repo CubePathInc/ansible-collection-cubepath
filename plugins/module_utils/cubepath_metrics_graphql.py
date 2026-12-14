@@ -68,7 +68,12 @@ MDB_STATE_QUERY = '''query ManagedDatabaseState($uuid: ID!) {
     metricsAvailable
     health {
       polledAt up role version uptimeS connections maxConnections threadsRunning dataBytes latencyMs errorKind nodesTotal nodesUp
-      details { idleInTx lockWaiters longestTxS xidAge walArchiveReady slotRetainedBytes lastArchivedTs memoryUsed memoryMax blockedClients keys connectedReplicas rdbChanges rdbLastSaveTs rdbBgsaveOk aofWriteOk masterLinkOk queriesRunning mergesRunning maxPartsPerPartition memoryTracking memoryResident topics partitions groups lagMax lagTotal logBytes }
+      details {
+        idleInTx lockWaiters longestTxS xidAge walArchiveReady slotRetainedBytes lastArchivedTs memoryUsed memoryMax
+        blockedClients keys connectedReplicas rdbChanges rdbLastSaveTs rdbBgsaveOk aofWriteOk masterLinkOk
+        queriesRunning mergesRunning maxPartsPerPartition memoryTracking memoryResident topics partitions groups
+        lagMax lagTotal logBytes
+      }
     }
     nodes { ordinal status version role up replicationState lagSeconds lagBytes polledAt }
   }

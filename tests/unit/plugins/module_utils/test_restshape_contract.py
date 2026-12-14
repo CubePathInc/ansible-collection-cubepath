@@ -85,7 +85,8 @@ def test_every_fixture_of_the_collection_is_covered():
 def test_cdn_metrics_keep_their_rest_output(route):
     request = load(route, 'rest.request.json')
     expected = load(route, 'rest.response.json')
-    _, _, zone, _, metric = request['path'].strip('/').split('/')
+    parts = request['path'].strip('/').split('/')
+    zone, metric = parts[2], parts[4]
     filters = dict(request['query'])
     minutes = filters.pop('minutes')
 

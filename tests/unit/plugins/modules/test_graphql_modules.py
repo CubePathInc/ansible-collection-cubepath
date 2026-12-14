@@ -96,6 +96,7 @@ def test_zone_metrics_a_graphql_refusal_ends_the_module_and_no_rest_route_is_tri
     monkeypatch.setattr(basic.AnsibleModule, 'fail_json', fail_json)
     set_module_args({'api_token': 't', 'api_url': 'https://api.example.test', 'zone_uuid': ZONE,
                      'metrics': ['top-user-agents']})
+    failure = None
     try:
         cdn_zone_info.main()
     except Failed as error:
@@ -139,8 +140,8 @@ def test_zone_metrics_filters_become_the_graphql_filter():
 
 
 def test_a_status_wins_over_the_range_and_a_route_leaves_out_its_own_breakdown():
-    _, variables, _, _ = cubepath_cdn_metrics.build_request(
-        'top-urls', ZONE, 60, {'status': '404', 'status_range': '5xx'})
+    variables = cubepath_cdn_metrics.build_request(
+        'top-urls', ZONE, 60, {'status': '404', 'status_range': '5xx'})[1]
     assert variables['filter'] == {'statuses': [404]}
     for metric, ignored in (('top-countries', {'country': 'ES'}), ('top-asn', {'asn': '1'}), ('pops', {'pop': 'BCN'}),
                             ('status-codes', {'status': '200', 'status_range': '2xx'}),
@@ -185,9 +186,9 @@ def test_ddos_capture_keeps_the_exact_edges_and_the_empty_port_list():
     out = t.capture_to_rest(rows, start_text, end_text, low, high)
     # only the packet of 09:02:02.900001 is inside the exact window
     assert [log['src_ip'] for log in out['logs']] == ['203.0.113.9'] and out['start_time'] == '2026-12-01T09:02:02.500000+00:00'
-    _, empty, _, _, _, _ = t.capture_filter('192.0.2.50', start, end, {'include_dst_ports': [70000]})
+    empty = t.capture_filter('192.0.2.50', start, end, {'include_dst_ports': [70000]})[1]
     assert empty
-    variables, empty, _, _, _, _ = t.capture_filter('192.0.2.50', start, end, {'exclude_dst_ports': [70000, 53, 53]})
+    variables, empty = t.capture_filter('192.0.2.50', start, end, {'exclude_dst_ports': [70000, 53, 53]})[:2]
     assert not empty and variables['excludeDstPorts'] == [53]
 
 

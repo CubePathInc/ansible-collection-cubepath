@@ -84,4 +84,3 @@ def iso_utc(stamp, micro=0):
 
 def now_seconds():
     return time.time()
-

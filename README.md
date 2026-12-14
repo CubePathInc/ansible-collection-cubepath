@@ -22,7 +22,7 @@ All modules require a CubePath API token. You can provide it via:
 Every request, REST or GraphQL, carries `User-Agent: CubePathAnsible/<version>` and
 `X-CubePath-Client: cubepath-ansible/<version>`.
 
-### GraphQL reads (unreleased)
+### GraphQL reads (since 2.4.0)
 
 The traffic, usage and metrics reads of five info modules go to the public GraphQL API (`POST /graphql`, the same API
 token) instead of the REST routes they used before. Options and output are the same; a failure ends the task with

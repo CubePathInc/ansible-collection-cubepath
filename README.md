@@ -34,8 +34,8 @@ All modules require a CubePath API token. You can provide it via:
 - `cubepathinc.cloud.vps_firewall_groups` - Assign firewall groups to a VPS
 - `cubepathinc.cloud.availability_group` - Manage availability groups and their VPS
 - `cubepathinc.cloud.availability_group_info` - List availability groups
-- `cubepathinc.cloud.baremetal` - Deploy baremetal servers
-- `cubepathinc.cloud.baremetal_info` - List baremetal servers, models, installable OS and KVM access
+- `cubepathinc.cloud.baremetal` - Deploy baremetal servers, paying 1, 3, 6 or 12 months up front with `billing_period` (card only; the period is used when the server is created)
+- `cubepathinc.cloud.baremetal_info` - List baremetal servers, models (with `prices` per billing period), installable OS and KVM access
 - `cubepathinc.cloud.baremetal_power` - Manage baremetal power state
 - `cubepathinc.cloud.baremetal_action` - Reinstall, rescue, reset BMC, update, protect, move, SSH keys and private network of a baremetal server
 

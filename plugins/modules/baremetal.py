@@ -8,6 +8,8 @@ module: baremetal
 short_description: Deploy baremetal servers on CubePath Cloud
 description:
     - Deploy baremetal servers on CubePath Cloud.
+    - The server is paid by card. Paying by bank transfer is not supported by this module, because it waits for
+      a running server and a transfer order only delivers the server once the payment is received.
 version_added: "1.0.0"
 author: CubePath (@cubepath)
 extends_documentation_fragment:
@@ -50,6 +52,18 @@ options:
         description: Username.
         type: str
         default: root
+    billing_period:
+        description:
+            - Months paid up front for the server, which is then renewed at the same period.
+            - C(monthly) is 1 month, C(quarterly) 3, C(semiannually) 6 and C(yearly) 12 months. The longer
+              periods carry a discount, listed as C(prices) of each model by M(cubepathinc.cloud.baremetal_info)
+              with I(gather=models). A period is sold only if the model has a price for it.
+            - Used only when the server is created. When the server already exists the module changes nothing
+              and does not try to change its billing period.
+        type: str
+        choices: [monthly, quarterly, semiannually, yearly]
+        default: monthly
+        version_added: "2.3.0"
 '''
 
 EXAMPLES = r'''
@@ -64,6 +78,16 @@ EXAMPLES = r'''
     os: Debian 13
     ssh_key_ids:
       - 12
+
+- name: Deploy baremetal paying 3 months up front
+  cubepathinc.cloud.baremetal:
+    api_token: "{{ cubepath_token }}"
+    project_id: 1
+    location: eu-bcn-1
+    model: AMDRyzen75800X-128GB-2x1TB
+    hostname: db-02
+    password: "{{ vault_password }}"
+    billing_period: quarterly
 '''
 
 RETURN = r'''
@@ -91,6 +115,8 @@ def main():
         ssh_key_ids=dict(type='list', elements='int', no_log=False),
         label=dict(type='str'),
         user=dict(type='str', default='root'),
+        billing_period=dict(type='str', default='monthly',
+                            choices=['monthly', 'quarterly', 'semiannually', 'yearly']),
     )
 
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=True)
@@ -112,6 +138,7 @@ def main():
         'user': module.params['user'],
         'password': module.params['password'],
         'label': module.params.get('label') or hostname,
+        'billing_period': module.params['billing_period'],
     }
     if module.params.get('os'):
         data['os_name'] = module.params['os']

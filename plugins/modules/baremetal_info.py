@@ -27,7 +27,11 @@ options:
     gather:
         description:
             - Extra information to return.
-            - C(models) lists the server models per location with price and stock.
+            - C(models) lists the server models per location with price and stock. Each model carries
+              C(prices), one entry per billing period sold (C(period), C(months), C(price) of the whole period,
+              C(setup_fee), C(monthly_equivalent) and C(discount_percent) against paying monthly).
+              C(price) and C(setup) are the monthly row. C(discount_value) and C(discount_type) are deprecated,
+              they mean nothing and stay only for compatibility.
             - C(os) lists the operating systems and disk layouts I(baremetal_id) can be reinstalled with.
             - C(kvm) returns the KVM console URL and credentials of I(baremetal_id).
         type: list

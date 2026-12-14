@@ -285,8 +285,8 @@ def test_managed_database_metrics_default_range_and_names(run):
 
 
 def test_managed_database_metrics_names_are_not_a_closed_list(run):
-    # F15-PLAN-03: replication_lag_s, selects... were refused by the module's choices
-    names = ['replication_lag_s', 'replication_lag_bytes', 'selects', 'cpu_usage']
+    # F15-PLAN-03: replication_lag_seconds, selects... were refused by the module's choices
+    names = ['replication_lag_seconds', 'replication_lag_bytes', 'selects', 'cpu']
     status, result, api = run(managed_database_info, {
         'managed_database': 'app-db', 'gather': ['metrics'], 'metrics': names,
     }, mdb_routes(mdb_answers))

@@ -42,11 +42,10 @@ options:
         description:
             - Names of the series to return with C(metrics) in I(gather). All the default ones of the engine if omitted.
             - The names are those of the engine, the server refuses the ones it does not know with a 400.
-            - Series of every engine are C(cpu_usage), C(memory_usage), C(disk_read_usage), C(disk_write_usage),
-              C(network_receive_usage) and C(network_transmit_usage), and also (on request) C(disk_space_used),
-              C(disk_space_total), C(disk_space_usage), C(memory_real_used), C(memory_real_total),
-              C(memory_real_usage) and C(oom_kills).
-            - Clusters of several nodes of MySQL, PostgreSQL and Valkey add C(replication_lag_s),
+            - Series of every engine are C(cpu), C(memory), C(disk_read), C(disk_write), C(network_receive) and
+              C(network_transmit), and also (on request) C(disk_space_used), C(disk_space_total), C(disk_space_usage),
+              C(memory_real_used), C(memory_real_total), C(memory_real_usage) and C(oom_kills).
+            - Clusters of several nodes of MySQL, PostgreSQL and Valkey add C(replication_lag_seconds),
               C(replication_lag_bytes) and C(quorum).
             - The engine series are for example C(selects), C(queries) and C(inserts) on ClickHouse, C(topics),
               C(lag_max) and C(lag_total) on Kafka, and the connections of the engine on the others.

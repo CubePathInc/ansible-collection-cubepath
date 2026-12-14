@@ -8,7 +8,9 @@ __metaclass__ = type
 import json
 import os
 
+from ansible.module_utils import basic
 from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_cdn_metrics
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPIError
 from ansible_collections.cubepathinc.cloud.plugins.modules import (
     cdn_zone_info, ddos_traffic_info, kubernetes_info, managed_database_info, object_storage_info,
 )
@@ -303,8 +305,42 @@ def test_managed_database_range_without_a_preset_fails_before_the_request(run):
     assert len(graphql_calls(api)) == 1  # only the state of the detail
 
 
-def test_managed_database_unknown_to_graphql_fails_like_a_404(run):
+def test_managed_database_unknown_to_graphql_keeps_the_rest_detail(run):
     status, result, api = run(managed_database_info, {'managed_database': 'app-db'},
                               mdb_routes(lambda payload, params: {'managedDatabase': None}))
-    assert status == 'fail' and 'Managed database not found' in result['msg']
+    assert status == 'exit', result
+    detail = result['managed_database']
+    assert detail['engine_version'] == 'STALE' and detail['health'] == {'up': False} and detail['name'] == 'app-db'
     assert [c for c in rest_calls(api) if c[1].endswith('/health')] == []
+
+
+def _graphql_fails(code, status):
+    def respond(payload, params):
+        raise CubePathAPIError('API request failed: POST https://api.cubepath.com/graphql - nope',
+                               error_code=code, status=status)
+    return respond
+
+
+def test_managed_database_graphql_failure_keeps_the_rest_detail_and_the_credentials(run):
+    # A GraphQL outage, a 429 or a missing scope must not break a play that only reads the credentials.
+    for code, status in (('INTERNAL_ERROR', 500), ('RATE_LIMITED', 429), ('FORBIDDEN', 403), (None, 502)):
+        routes = mdb_routes(_graphql_fails(code, status))
+        routes[('GET', '/managed-databases/%s/credentials' % MDB)] = {'host': 'db.example', 'port': 5432}
+        st, result, api = run(managed_database_info, {'managed_database': 'app-db', 'gather': ['credentials']}, routes)
+        assert st == 'exit', result
+        assert result['managed_database']['engine_version'] == 'STALE'
+        assert result['managed_database']['nodes'] == []
+        assert result['credentials']['host'] == 'db.example'
+        assert len(graphql_calls(api)) == 1
+
+
+def test_managed_database_metrics_still_fail_without_graphql(run):
+    # The metrics have no REST copy to keep: a failed GraphQL read of the metrics still fails the task.
+    def respond(payload, params):
+        if 'ManagedDatabaseMetrics' in payload['query']:
+            # what CubePathAPI.graphql does on METRICS_UNAVAILABLE (fail_json is the one of the test harness)
+            basic.AnsibleModule.fail_json(None, msg='API request failed: POST https://api.cubepath.com/graphql - '
+                                                    'Metrics are temporarily unavailable.')
+        return fixture('managed-database-detail')['data']
+    st, result, api = run(managed_database_info, {'managed_database': 'app-db', 'gather': ['metrics']}, mdb_routes(respond))
+    assert st == 'fail' and 'temporarily unavailable' in result['msg']

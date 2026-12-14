@@ -26,7 +26,8 @@ Every request, REST or GraphQL, carries `User-Agent: CubePathAnsible/<version>` 
 
 The traffic, usage and metrics reads of five info modules go to the public GraphQL API (`POST /graphql`, the same API
 token) instead of the REST routes they used before. Options and output are the same; a failure ends the task with
-the message of the API (there is no fallback to the REST route). The token needs the scope of the data:
+the message of the API (there is no fallback to the REST route, except for the four blocks of the managed database
+detail, below). The token needs the scope of the data:
 
 | Module and option | GraphQL fields | Scope |
 |---|---|---|
@@ -43,7 +44,9 @@ traffic graph of an attack through REST: it is not data of the platform (it come
 GraphQL API has no field for it.
 
 `managed_database_info`: the rest of the detail (name, plan, endpoint, backups) stays REST and the four blocks of the
-metrics store are put over it, with the same keys; `health.details` holds only the keys the engine has. `time_range` is one of
+metrics store are put over it, with the same keys; `health.details` holds only the keys the engine has. If that GraphQL
+read fails (an outage, a 429, a token without the scope), the task warns and keeps the four blocks of the REST detail,
+so a play that reads the credentials, users, databases or configuration does not depend on GraphQL. `time_range` is one of
 `1h 3h 6h 12h 24h 3d 7d 30d` (REST took any `<n>h` or `<n>d`; another value fails before the request) and the result of
 `metrics` has `step`. With the metrics store down the task fails (`METRICS_UNAVAILABLE`), where REST answered empty series.
 

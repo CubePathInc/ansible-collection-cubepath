@@ -77,6 +77,10 @@ class Router(object):
         or the `data` to return. The call is recorded as a POST of /graphql."""
         return self._answer('POST', '/graphql', {'query': query, 'variables': variables or {}})
 
+    def try_graphql(self, query, variables=None):
+        """CubePathAPI.try_graphql: the same as graphql here; a route callable raises CubePathAPIError to fail."""
+        return self.graphql(query, variables)
+
     def writes(self):
         # A GraphQL read is a POST of /graphql, not a write.
         return [c for c in self.calls if c[0] != 'GET' and c[1] != '/graphql']

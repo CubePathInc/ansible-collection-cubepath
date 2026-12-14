@@ -206,8 +206,11 @@ def mdb_state_to_rest(database):
     }
 
 
-def managed_database_state(api, uuid):
-    data = api.graphql(MDB_STATE_QUERY, {'uuid': uuid})
+def managed_database_state(api, uuid, soft=False):
+    """engine_version, health, metrics_available and nodes of a managed database, with the keys of the REST detail.
+
+    With `soft`, a failed read raises CubePathAPIError (api.try_graphql) instead of ending the module."""
+    data = (api.try_graphql if soft else api.graphql)(MDB_STATE_QUERY, {'uuid': uuid})
     if not data.get('managedDatabase'):
         raise DatabaseNotFound(uuid)
     return mdb_state_to_rest(data['managedDatabase'])

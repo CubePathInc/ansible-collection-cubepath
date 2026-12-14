@@ -70,9 +70,23 @@ def path_quote(value):
     return quote(str(value), safe='/:')
 
 
+class CubePathAPIError(Exception):
+    """A failed call of CubePathAPI.try_graphql: the message the module would have failed with, and the GraphQL
+    `extensions.code`, `reason` and HTTP status when there were any."""
+
+    def __init__(self, msg, error_code=None, error_reason=None, status=None):
+        super(CubePathAPIError, self).__init__(msg)
+        self.msg = msg
+        self.error_code = error_code
+        self.error_reason = error_reason
+        self.status = status
+
+
 class CubePathAPI:
     def __init__(self, module):
         self.module = module
+        # While True (inside try_graphql), a failure raises CubePathAPIError instead of failing the module.
+        self._raise_errors = False
         self.api_token = module.params['api_token']
         self.api_url = module.params['api_url'].rstrip('/')
         self.timeout = module.params.get('api_timeout', 60)
@@ -145,15 +159,15 @@ class CubePathAPI:
                         msg = errors[0].get('message', msg)
                 except Exception:
                     msg = str(e)
-                self.module.fail_json(msg='API request failed: %s %s - %s' % (method, url, msg))
+                self._fail('API request failed: %s %s - %s' % (method, url, msg))
             except URLError as e:
                 if attempt < retries - 1:
                     time.sleep(2 ** attempt)
                     attempt += 1
                     continue
-                self.module.fail_json(msg='API connection error: %s' % str(e))
+                self._fail('API connection error: %s' % str(e))
             except Exception as e:
-                self.module.fail_json(msg='Unexpected error: %s' % str(e))
+                self._fail('Unexpected error: %s' % str(e))
 
     def graphql(self, query, variables=None):
         """Run one GraphQL operation on the public schema and return its `data`.
@@ -172,7 +186,7 @@ class CubePathAPI:
             if not errors:
                 data = answer.get('data') if isinstance(answer, dict) else None
                 if not isinstance(data, dict):
-                    self.module.fail_json(msg='API request failed: POST %s%s - the answer has no data' % (self.api_url, GRAPHQL_PATH))
+                    self._fail('API request failed: POST %s%s - the answer has no data' % (self.api_url, GRAPHQL_PATH))
                 return data
             error = errors[0] if isinstance(errors[0], dict) else {'message': str(errors[0])}
             extensions = error.get('extensions') or {}
@@ -191,10 +205,22 @@ class CubePathAPI:
             message = error.get('message') or 'GraphQL error'
             if reason and reason not in message:
                 message = '%s (%s)' % (message, reason)
-            self.module.fail_json(
-                msg='API request failed: POST %s%s - %s' % (self.api_url, GRAPHQL_PATH, message),
-                error_code=code, error_reason=reason, status=status,
-            )
+            self._fail('API request failed: POST %s%s - %s' % (self.api_url, GRAPHQL_PATH, message),
+                       error_code=code, error_reason=reason, status=status)
+
+    def try_graphql(self, query, variables=None):
+        """graphql() for a read the module can do without: the same retries, but a failure raises
+        CubePathAPIError instead of ending the module, so the caller decides what to keep."""
+        self._raise_errors = True
+        try:
+            return self.graphql(query, variables)
+        finally:
+            self._raise_errors = False
+
+    def _fail(self, msg, **extra):
+        if self._raise_errors:
+            raise CubePathAPIError(msg, **extra)
+        self.module.fail_json(msg=msg, **extra)
 
     def get(self, endpoint, params=None):
         return self._request('GET', endpoint, params=params)

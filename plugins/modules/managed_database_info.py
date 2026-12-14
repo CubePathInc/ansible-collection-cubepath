@@ -11,6 +11,8 @@ description:
       databases, users, configuration, connection credentials and metrics.
     - The C(engine_version), C(health), C(metrics_available) and C(nodes) of RV(managed_database) and the C(metrics)
       are read from the public GraphQL API (same keys and output as the REST routes had; the inventory stays REST).
+    - If the GraphQL read of those four keys fails, the task warns and keeps the ones of the REST detail, so reading
+      the credentials, users, databases or configuration never depends on GraphQL.
 version_added: "1.5.0"
 author: CubePath (@cubepath)
 extends_documentation_fragment:
@@ -140,7 +142,9 @@ metrics:
 '''
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import (
+    CubePathAPI, CubePathAPIError, cubepath_argument_spec,
+)
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list
 from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_metrics_graphql
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_managed_database import list_instances, list_plans
@@ -179,12 +183,17 @@ def main():
         if match is None:
             module.fail_json(msg='Managed database %s not found' % ref)
         base = '/managed-databases/%s' % match['uuid']
-        # The blocks of the metrics store are read from GraphQL and put over the detail, where REST had them.
+        # The blocks of the metrics store are read from GraphQL and put over the detail, where REST had them. A
+        # failed GraphQL read keeps the blocks of the REST detail: the rest of the task does not depend on it.
         detail = api.get(base)
         try:
-            detail.update(cubepath_metrics_graphql.managed_database_state(api, match['uuid']))
+            detail.update(cubepath_metrics_graphql.managed_database_state(api, match['uuid'], soft=True))
         except cubepath_metrics_graphql.DatabaseNotFound:
-            module.fail_json(msg='API request failed: GET %s - Managed database not found' % base)
+            module.warn('engine_version, health, metrics_available and nodes: the GraphQL API does not know managed '
+                        'database %s; they are those of the REST detail' % match['uuid'])
+        except CubePathAPIError as e:
+            module.warn('engine_version, health, metrics_available and nodes were not read from the GraphQL API (%s); '
+                        'they are those of the REST detail' % e.msg)
         result['managed_database'] = detail
         if 'databases' in gather:
             result['databases'] = api.get('%s/databases' % base)

@@ -18,9 +18,10 @@ __metaclass__ = type
 #   - a figure the REST answer declared `float` is a float, also when it is whole: the server writes a whole Float
 #     as a JSON integer (`28`, `0`) where REST gave `28.0` and `0.0`.
 #
-# The `rule` filter is the one of the REST routes (cubepath-api `cdn_query.rule_names`): the names of the system go
-# in lower case, as the log holds them, and every rule uuid has to be a rule of the zone (`check_rules`, 404
-# `Rule not found` otherwise) before any metric is read.
+# The `rule` filter is the one of the REST routes (cubepath-api `cdn_query.rule_names`): at most 20 entries as they
+# come (400 otherwise, before an entry is checked or a rule looked up), the names of the system in lower case, as the
+# log holds them, and every rule uuid has to be a rule of the zone (`check_rules`, 404 `Rule not found` otherwise)
+# before any metric is read.
 
 import re
 import time
@@ -54,6 +55,10 @@ _WINDOW_KEYS = ('from', 'to')
 # (cubepath-api `parse_rule_filter`, which checks the name in lower case).
 _RULE_UUID = re.compile(r'^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}\Z')
 _SYSTEM_RULE = re.compile(r'^[a-z0-9_]{1,64}\Z')
+# The most entries the `rule` filter takes, counted as they come (cubepath-api `MAX_RULES`): REST refused a longer
+# list with a 400 before it dropped a repeated entry or looked up any rule. GraphQL only caps the names once the uuids
+# are expanded (80, a uuid counts four), so the collection checks the count itself.
+MAX_RULES = 20
 # The figures the REST answers declared `float` (cubepath-api api/cdn/schemas.py), per part of the answer.
 _SUMMARY_FLOATS = ('cache_hit_rate', 'error_rate', 'cache_byte_hit_rate', 'error_4xx_rate', 'error_5xx_rate')
 _PREVIOUS_FLOATS = ('cache_hit_rate', 'error_rate')
@@ -117,10 +122,14 @@ def _rules(value):
     """The entries of a `rule` filter as REST sent them on: in lower case, each once.
 
     The REST route lower-cased the names of the system; a uuid is the same rule in any case (its matcher names are
-    lower case).
+    lower case). More than MAX_RULES entries, a repeated one counting each time, raise FilterError with the text of
+    the REST 400, before any entry is checked.
     """
+    entries = _csv(value)
+    if len(entries) > MAX_RULES:
+        raise FilterError('The rule filter takes at most %d values' % MAX_RULES)
     out = []
-    for entry in _csv(value):
+    for entry in entries:
         entry = entry.lower()
         if entry not in out:
             out.append(entry)
@@ -131,7 +140,7 @@ def rule_uuids(filters):
     """The rule uuids of the `rule` filter, to look up in the zone before the metrics are read.
 
     None of them when an entry is neither a uuid nor a name of the system: REST refused that list (400) before it
-    looked for any rule, and GraphQL refuses it the same way.
+    looked for any rule, and GraphQL refuses it the same way. A list over MAX_RULES raises FilterError (`_rules`).
     """
     value = (filters or {}).get('rule')
     entries = _rules(value) if value not in (None, '') else []
@@ -145,7 +154,8 @@ def check_rules(api, zone_uuid, filters):
 
     REST answered 404 `Rule not found` for the uuid of a rule of another zone, where GraphQL reads the matcher names
     of any uuid and answers zeros. Each uuid is read once from the rule route of the zone, which answers that same
-    404 (and its text in the language of the user); `api.get` ends the module with it.
+    404 (and its text in the language of the user); `api.get` ends the module with it. A list over MAX_RULES raises
+    FilterError before any rule is read, as REST answered its 400 first.
     """
     for uuid in rule_uuids(filters):
         api.get('/cdn/zones/%s/rules/%s' % (zone_uuid, uuid))

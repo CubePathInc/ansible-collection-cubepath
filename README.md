@@ -46,9 +46,11 @@ last 30 seconds are left out), so they can be up to a minute off the window the 
 MISS requests; `country_name` of `top-countries` is the country code; a figure REST gave as a decimal number (the
 rates of `summary`, also in `previous` and `delta`, the values of `requests` and `bandwidth`, the hit rates of `cache`
 and `cache_hit_pct` of `pops`) is one also when it is whole (`0.0`, `28.0`, not `0` and `28`). The `rule` filter works
-as in REST: the names of the system go in lower case (`BF_JS` is `bf_js`), and each rule uuid is read from the rules of
-the zone before the metrics (`GET /cdn/zones/{zone}/rules/{rule}`), so the uuid of a rule of another zone fails the
-task with `Rule not found`. `object_storage_info` `usage` keeps its keys, and whole numbers come without a decimal part
+as in REST: it takes at most 20 entries, a repeated one counting each time, and a longer list fails the task with
+`The rule filter takes at most 20 values` before any rule is read; the names of the system go in lower case (`BF_JS` is
+`bf_js`), and each rule uuid is read from the rules of the zone before the metrics
+(`GET /cdn/zones/{zone}/rules/{rule}`), so the uuid of a rule of another zone fails the task with `Rule not found`.
+`object_storage_info` `usage` keeps its keys, and whole numbers come without a decimal part
 (`2160`, not `2160.0`). `ddos_attack_info` still reads the
 traffic graph of an attack through REST: it is not data of the platform (it comes from an external API) and the
 GraphQL API has no field for it.

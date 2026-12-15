@@ -8,6 +8,8 @@ __metaclass__ = type
 import json
 import os
 
+import pytest
+
 from ansible.module_utils import basic
 from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_cdn_metrics
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPIError
@@ -161,6 +163,56 @@ def test_zone_metrics_a_rule_filter_with_a_bad_entry_is_refused_before_any_rule_
     }, {('GET', '/cdn/zones/%s' % ZONE): {'domain': 'a.example'}, GRAPHQL: answers('cdn-metrics-summary')})
     assert [c[1] for c in rest_calls(api)] == ['/cdn/zones/%s' % ZONE]
     assert graphql_calls(api)[0]['variables']['filter'] == {'rules': ['not a rule', OTHER_ZONE_RULE]}
+
+
+def rule_uuid(n):
+    return '%08x-1111-4222-8333-444455556666' % n
+
+
+# REST took at most 20 entries in `rule` (cubepath-api adapters/cdn.py parse_rule_filter, MAX_RULES), counted as they
+# came: a longer list was a 400 before a repeated entry was dropped and before any rule was looked up. GraphQL only
+# caps the names once the uuids are expanded (80, a uuid counts four).
+@pytest.mark.parametrize('rule', [
+    # 21 names of the system: 21 names for GraphQL, which takes them
+    ','.join('bf_x%d' % i for i in range(21)),
+    # 25 times one name: one name for GraphQL
+    ','.join(['BF_JS'] * 25),
+    # 22 uuids: GraphQL refuses its 88 names, but only after the 22 rules were looked up
+    ','.join(rule_uuid(i) for i in range(22)),
+    # 21 entries with one that is no rule: the count goes first
+    ','.join(['not a rule'] + ['bf_js'] * 20),
+    # a YAML list counts the same
+    ['bf_js'] * 21,
+], ids=['21-names', 'one-name-25-times', '22-uuids', 'no-rule-counted-first', 'yaml-list'])
+def test_zone_metrics_a_rule_filter_of_more_than_20_entries_is_refused_like_the_rest_route(run, rule):
+    status, result, api = run(cdn_zone_info, {
+        'zone_uuid': ZONE, 'metrics': ['summary', 'blocked'], 'metrics_filters': {'rule': rule},
+    }, {
+        ('GET', '/cdn/zones/%s' % ZONE): {'domain': 'a.example'},
+        GRAPHQL: answers('cdn-metrics-summary', 'cdn-metrics-blocked'),
+    })
+    assert status == 'fail'
+    assert result['msg'] == ('API request failed: GET /cdn/zones/%s/metrics - '
+                             'The rule filter takes at most 20 values' % ZONE)
+    # no rule is looked up and no metric is read
+    assert [c[1] for c in rest_calls(api)] == ['/cdn/zones/%s' % ZONE]
+    assert graphql_calls(api) == []
+
+
+def test_zone_metrics_a_rule_filter_of_20_entries_is_taken_with_its_repeated_entries(run):
+    uuids = [rule_uuid(i) for i in range(10)]
+    status, result, api = run(cdn_zone_info, {
+        'zone_uuid': ZONE, 'metrics': ['summary'], 'metrics_filters': {'rule': ','.join(uuids + ['BF_JS'] * 10)},
+    }, {('GET', '/cdn/zones/%s' % ZONE): {'domain': 'a.example'}, GRAPHQL: answers('cdn-metrics-summary')})
+    assert status == 'exit'
+    assert [c[1] for c in rest_calls(api)] == ['/cdn/zones/%s' % ZONE] + [
+        '/cdn/zones/%s/rules/%s' % (ZONE, u) for u in uuids]
+    assert graphql_calls(api)[0]['variables']['filter'] == {'rules': uuids + ['bf_js']}
+
+
+def test_zone_metrics_the_graphql_request_of_a_rule_filter_of_more_than_20_entries_is_refused():
+    with pytest.raises(cubepath_cdn_metrics.FilterError, match='^The rule filter takes at most 20 values$'):
+        cubepath_cdn_metrics.build_request('summary', ZONE, 60, {'rule': ','.join(['bf_js'] * 21)})
 
 
 class Served(object):

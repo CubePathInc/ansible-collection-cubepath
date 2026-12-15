@@ -135,9 +135,12 @@ waf_rule:
 metrics:
     description:
         - One entry per metric in I(metrics), keyed by metric name.
-        - C(domain) is the one of the zone; C(from) and C(to) of a metric other than C(summary) are the window of
-          I(metrics_minutes) computed on the controller (the last 30 seconds are left out, as the API does), not
-          read from the API.
+        - C(domain) is the one of the zone; C(from) and C(to) of a metric other than C(summary) are not read from
+          the API. They are the C(from) and C(to) of I(metrics_filters) (C(to) never later than 30 seconds ago, as
+          the API cuts it), or the window of I(metrics_minutes) computed on the controller (the last 30 seconds are
+          left out, as the API does).
+        - C(period_minutes) is I(metrics_minutes), or the length of the C(from)/C(to) window in minutes rounded up.
+          C(requests), C(bandwidth), C(cache) and C(file-extensions) have no C(period_minutes), as in the API.
     type: dict
     returned: when I(metrics) is set
     version_added: "1.5.0"

@@ -100,11 +100,11 @@ Regenerate nothing by hand: a fixture is edited in this directory and synced aga
 
 ### `cdn-metrics-bandwidth-region`
 
-group_by=region is the separate field cdnBandwidthByRegion.
+group_by=region is the separate field cdnBandwidthByRegion. The REST response has no period_minutes.
 
 ### `cdn-metrics-bandwidth-time`
 
-group_by=time. Bytes per second, same unit.
+group_by=time. Bytes per second, same unit. The REST response has no period_minutes.
 
 ### `cdn-metrics-cache`
 
@@ -132,7 +132,7 @@ answered is origin_requests - failed.
 
 ### `cdn-metrics-requests`
 
-REST timestamp is 'YYYY-MM-DD HH:MM:SS' UTC; GraphQL ts is Unix seconds.
+REST timestamp is 'YYYY-MM-DD HH:MM:SS' UTC; GraphQL ts is Unix seconds. The REST response has no period_minutes.
 
 ### `cdn-metrics-status-codes`
 

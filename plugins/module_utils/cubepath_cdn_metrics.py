@@ -6,11 +6,15 @@ __metaclass__ = type
 # the REST routes `/cdn/zones/{zone}/metrics/*` had, so the output of `cdn_zone_info` does not change.
 #
 # What GraphQL does not carry is rebuilt here, as the REST routes did on the server:
-#   - `domain` comes from the zone, `zone_uuid` and `period_minutes` from the module arguments;
+#   - `domain` comes from the zone and `zone_uuid` from the module arguments;
 #   - `from` and `to` (the window read) are the ones of the answer for `summary`; for the other metrics they
+#     are the `from`/`to` of the filters (`to` never later than 30 seconds ago), or for the last `minutes` they
 #     are computed from the clock the way the server cuts a window (the last 30 seconds are left out);
-#   - `cache` sums the buckets into the totals and the hit rates, `top-asn` falls back to `AS<n>` for an
-#     empty name, `top-countries` gives the country code as `country_name` (as the REST route did).
+#   - `period_minutes` is the length of that window: `minutes`, or the minutes of `from`/`to` rounded up. Only
+#     the routes that had it give it: `requests`, `bandwidth`, `cache` and `file-extensions` have none;
+#   - `cache` sums the buckets into the totals and the hit rates (a bucket only for the HIT and MISS rows),
+#     `top-asn` falls back to `AS<n>` for an empty name, `top-countries` gives the country code as
+#     `country_name` (as the REST route did).
 
 import time
 
@@ -189,22 +193,43 @@ def _computed_window(minutes, now):
     return end - minutes * 60, end
 
 
-def _envelope(zone_uuid, domain, minutes, start, end):
-    return {
-        'zone_uuid': zone_uuid, 'domain': domain, 'period_minutes': minutes,
-        'from': rfc3339(start), 'to': rfc3339(end),
-    }
+def _minutes(start, end):
+    """Length of the window [start, end) in minutes rounded up, 0 when it is empty (the REST `period_minutes`)."""
+    return -(-max(int(end) - int(start), 0) // 60)
+
+
+def _read_window(minutes, filters, now):
+    """(`period_minutes`, `from`, `to`) of the window read, `from` and `to` in Unix seconds.
+
+    With `from` in the filters it is that absolute window, as the server cuts it: `to` (now when there is none) is
+    never later than 30 seconds ago, and its length is the minutes of the range rounded up. Otherwise it is the last
+    `minutes` minutes.
+    """
+    start, end = _window(minutes, filters)
+    if start is None:
+        start, end = _computed_window(minutes, now)
+        return minutes, start, end
+    latest = int(now) - 30
+    end = latest if end is None else min(end, latest)
+    return _minutes(start, end), start, end
+
+
+def _envelope(zone_uuid, domain, start, end):
+    return {'zone_uuid': zone_uuid, 'domain': domain, 'from': rfc3339(start), 'to': rfc3339(end)}
 
 
 def _cache(rows, start, end):
     buckets = {}
     for row in rows:
-        stamp = sql_time(row['ts'])
-        bucket = buckets.setdefault(stamp, {'hits': 0, 'misses': 0, 'hit_bytes': 0, 'miss_bytes': 0})
-        if row['cacheStatus'] == 'HIT':
+        status = row['cacheStatus']
+        if status not in ('HIT', 'MISS'):
+            # The REST route made no bucket for a row that is neither (an empty or `-` status).
+            continue
+        bucket = buckets.setdefault(sql_time(row['ts']), {'hits': 0, 'misses': 0, 'hit_bytes': 0, 'miss_bytes': 0})
+        if status == 'HIT':
             bucket['hits'] += row['requests']
             bucket['hit_bytes'] += row.get('bytes') or 0
-        elif row['cacheStatus'] == 'MISS':
+        else:
             bucket['misses'] += row['requests']
             bucket['miss_bytes'] += row.get('bytes') or 0
     hits = sum(b['hits'] for b in buckets.values())
@@ -226,10 +251,13 @@ def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
     """The REST-shaped answer of one metric from the `data` of its GraphQL query."""
     field = _SPEC[key][0]
     rows = data[field]
-    start, end = _computed_window(minutes, time.time() if now is None else now)
+    period, start, end = _read_window(minutes, filters, time.time() if now is None else now)
     if key == 'summary':
-        out = dict(zone_uuid=zone_uuid, domain=domain, period_minutes=minutes)
         summary = snake_keys(rows)
+        if _window(minutes, filters)[0] is not None:
+            # An absolute window: its length is the one of the window the server read, given in the answer.
+            period = _minutes(summary['from'], summary['to'])
+        out = dict(zone_uuid=zone_uuid, domain=domain, period_minutes=period)
         summary['from'] = rfc3339(summary['from'])
         summary['to'] = rfc3339(summary['to'])
         for name in ('previous', 'delta'):
@@ -242,10 +270,7 @@ def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
         return _cache(rows, start, end)
     if key == 'file-extensions':
         return {'from': rfc3339(start), 'to': rfc3339(end), 'data': [snake_keys(r) for r in rows]}
-    out = _envelope(zone_uuid, domain, minutes, start, end)
-    if key == 'status-codes':
-        out.update(snake_keys(rows))
-        return out
+    out = _envelope(zone_uuid, domain, start, end)
     if key in ('requests', 'bandwidth'):
         interval = int((filters or {}).get('interval_seconds') or _DEFAULTS['intervalSeconds'])
         out['interval_seconds'] = interval
@@ -256,6 +281,11 @@ def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
     if key == 'bandwidth-region':
         out['group_by'] = 'region'
         out['data'] = [dict(r) for r in rows]
+        return out
+    # The breakdowns give the length of the window too; the series above never had it.
+    out['period_minutes'] = period
+    if key == 'status-codes':
+        out.update(snake_keys(rows))
         return out
     if key == 'top-countries':
         out['data'] = [{'country_code': r['country'], 'country_name': r['country'], 'requests': r['requests'],

@@ -1,0 +1,2017 @@
+{
+  "note": "Reads of the live smoke of 2026-12-15 (about 09:18 UTC), metrics_minutes 60 with from/to in the filters: `rest` is the answer of GET /cdn/zones/{zone}/metrics/<metric> as served (the zone and its domain are the ones of the restshape fixtures) and `graphql` the data of the GraphQL read of the same window: the cdnCache answer of t3c as captured (one row with an empty cache status), the empty-status rows of t2 per minute, and for the other reads the same numbers in the GraphQL shape.",
+  "now": 1797326310,
+  "metrics_minutes": 60,
+  "reads": [
+    {
+      "read": "t1",
+      "metric": "bandwidth",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnBandwidth": [
+          {
+            "ts": 1797244500,
+            "value": 413.51666666666665
+          },
+          {
+            "ts": 1797244560,
+            "value": 25.983333333333334
+          },
+          {
+            "ts": 1797244680,
+            "value": 1544.8833333333334
+          },
+          {
+            "ts": 1797244740,
+            "value": 3333.4166666666665
+          },
+          {
+            "ts": 1797244800,
+            "value": 3960.4166666666665
+          },
+          {
+            "ts": 1797244980,
+            "value": 1651.6666666666667
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-12-14 10:35:00",
+            "value": 413.51666666666665
+          },
+          {
+            "timestamp": "2026-12-14 10:36:00",
+            "value": 25.983333333333334
+          },
+          {
+            "timestamp": "2026-12-14 10:38:00",
+            "value": 1544.8833333333334
+          },
+          {
+            "timestamp": "2026-12-14 10:39:00",
+            "value": 3333.4166666666665
+          },
+          {
+            "timestamp": "2026-12-14 10:40:00",
+            "value": 3960.4166666666665
+          },
+          {
+            "timestamp": "2026-12-14 10:43:00",
+            "value": 1651.6666666666667
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "group_by": "time",
+        "interval_seconds": 60,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "blocked",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnBlocked": [
+          {
+            "reason": "bot_js_score",
+            "requests": 38
+          },
+          {
+            "reason": "js_challenge",
+            "requests": 7
+          },
+          {
+            "reason": "bot_tool_ua",
+            "requests": 6
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "reason": "bot_js_score",
+            "requests": 38
+          },
+          {
+            "reason": "js_challenge",
+            "requests": 7
+          },
+          {
+            "reason": "bot_tool_ua",
+            "requests": 6
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "cache",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnCache": [
+          {
+            "ts": 1797244500,
+            "cacheStatus": "HIT",
+            "requests": 2,
+            "bytes": 1100
+          },
+          {
+            "ts": 1797244500,
+            "cacheStatus": "MISS",
+            "requests": 8,
+            "bytes": 6986
+          },
+          {
+            "ts": 1797244560,
+            "cacheStatus": "HIT",
+            "requests": 1,
+            "bytes": 550
+          },
+          {
+            "ts": 1797244560,
+            "cacheStatus": "MISS",
+            "requests": 1,
+            "bytes": 1009
+          },
+          {
+            "ts": 1797244680,
+            "cacheStatus": "HIT",
+            "requests": 4,
+            "bytes": 2200
+          },
+          {
+            "ts": 1797244680,
+            "cacheStatus": "MISS",
+            "requests": 15,
+            "bytes": 12695
+          },
+          {
+            "ts": 1797244740,
+            "cacheStatus": "HIT",
+            "requests": 5,
+            "bytes": 2750
+          },
+          {
+            "ts": 1797244740,
+            "cacheStatus": "MISS",
+            "requests": 17,
+            "bytes": 14225
+          },
+          {
+            "ts": 1797244800,
+            "cacheStatus": "HIT",
+            "requests": 2,
+            "bytes": 1100
+          },
+          {
+            "ts": 1797244800,
+            "cacheStatus": "MISS",
+            "requests": 11,
+            "bytes": 9147
+          },
+          {
+            "ts": 1797244980,
+            "cacheStatus": "MISS",
+            "requests": 10,
+            "bytes": 10090
+          }
+        ]
+      },
+      "rest": {
+        "byte_hit_rate": 12.45,
+        "data": [
+          {
+            "hit_bytes": 1100,
+            "hits": 2,
+            "miss_bytes": 6986,
+            "misses": 8,
+            "timestamp": "2026-12-14 10:35:00"
+          },
+          {
+            "hit_bytes": 550,
+            "hits": 1,
+            "miss_bytes": 1009,
+            "misses": 1,
+            "timestamp": "2026-12-14 10:36:00"
+          },
+          {
+            "hit_bytes": 2200,
+            "hits": 4,
+            "miss_bytes": 12695,
+            "misses": 15,
+            "timestamp": "2026-12-14 10:38:00"
+          },
+          {
+            "hit_bytes": 2750,
+            "hits": 5,
+            "miss_bytes": 14225,
+            "misses": 17,
+            "timestamp": "2026-12-14 10:39:00"
+          },
+          {
+            "hit_bytes": 1100,
+            "hits": 2,
+            "miss_bytes": 9147,
+            "misses": 11,
+            "timestamp": "2026-12-14 10:40:00"
+          },
+          {
+            "hit_bytes": 0,
+            "hits": 0,
+            "miss_bytes": 10090,
+            "misses": 10,
+            "timestamp": "2026-12-14 10:43:00"
+          }
+        ],
+        "from": "2026-12-14T00:00:00Z",
+        "hit_bytes": 7700,
+        "hit_rate": 18.42,
+        "hits": 14,
+        "miss_bytes": 54152,
+        "misses": 62,
+        "to": "2026-12-14T12:00:00Z"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "file-extensions",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnFileExtensions": [
+          {
+            "bandwidth": 527845,
+            "extension": "html",
+            "requests": 85
+          },
+          {
+            "bandwidth": 127948,
+            "extension": "ico",
+            "requests": 42
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 527845,
+            "extension": "html",
+            "requests": 85
+          },
+          {
+            "bandwidth": 127948,
+            "extension": "ico",
+            "requests": 42
+          }
+        ],
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "pops",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnPops": [
+          {
+            "pop": "BCN01",
+            "requests": 127,
+            "bandwidth": 655793,
+            "cacheHitPct": 18.4
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 655793,
+            "cache_hit_pct": 18.4,
+            "pop": "BCN01",
+            "requests": 127
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "requests",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnRequests": [
+          {
+            "ts": 1797244500,
+            "value": 0.18333333333333332
+          },
+          {
+            "ts": 1797244560,
+            "value": 0.03333333333333333
+          },
+          {
+            "ts": 1797244680,
+            "value": 0.4166666666666667
+          },
+          {
+            "ts": 1797244740,
+            "value": 0.6333333333333333
+          },
+          {
+            "ts": 1797244800,
+            "value": 0.55
+          },
+          {
+            "ts": 1797244980,
+            "value": 0.3
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-12-14 10:35:00",
+            "value": 0.18333333333333332
+          },
+          {
+            "timestamp": "2026-12-14 10:36:00",
+            "value": 0.03333333333333333
+          },
+          {
+            "timestamp": "2026-12-14 10:38:00",
+            "value": 0.4166666666666667
+          },
+          {
+            "timestamp": "2026-12-14 10:39:00",
+            "value": 0.6333333333333333
+          },
+          {
+            "timestamp": "2026-12-14 10:40:00",
+            "value": 0.55
+          },
+          {
+            "timestamp": "2026-12-14 10:43:00",
+            "value": 0.3
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "interval_seconds": 60,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "status-codes",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnStatusCodes": {
+          "status2xx": 44,
+          "status3xx": 0,
+          "status4xx": 0,
+          "status5xx": 32,
+          "blocked": 51
+        }
+      },
+      "rest": {
+        "blocked": 51,
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "status_2xx": 44,
+        "status_3xx": 0,
+        "status_4xx": 0,
+        "status_5xx": 32,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "summary",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnSummary": {
+          "totalRequests": 127,
+          "totalBandwidth": 655793,
+          "cacheHitRate": 18.42,
+          "errorRate": 42.11,
+          "cacheHits": 14,
+          "cacheMisses": 62,
+          "cacheHitBytes": 7700,
+          "cacheMissBytes": 54152,
+          "cacheByteHitRate": 12.45,
+          "error4xxRate": 0.0,
+          "error5xxRate": 42.11,
+          "from": 1797206400,
+          "to": 1797249600
+        }
+      },
+      "rest": {
+        "cache_byte_hit_rate": 12.45,
+        "cache_hit_bytes": 7700,
+        "cache_hit_rate": 18.42,
+        "cache_hits": 14,
+        "cache_miss_bytes": 54152,
+        "cache_misses": 62,
+        "delta": null,
+        "domain": "www.shop.example",
+        "error_4xx_rate": 0.0,
+        "error_5xx_rate": 42.11,
+        "error_rate": 42.11,
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "previous": null,
+        "to": "2026-12-14T12:00:00Z",
+        "total_bandwidth": 655793,
+        "total_requests": 127,
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "top-asn",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopAsns": [
+          {
+            "asn": 26141,
+            "organization": "CubePath",
+            "requests": 127,
+            "bandwidth": 655793
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "asn": 26141,
+            "asn_name": "CubePath",
+            "bandwidth": 655793,
+            "requests": 127
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "top-countries",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopCountries": [
+          {
+            "country": "ES",
+            "requests": 127,
+            "bandwidth": 655793
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 655793,
+            "country_code": "ES",
+            "country_name": "ES",
+            "requests": 127
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "top-urls",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopUrls": [
+          {
+            "bandwidth": 127948,
+            "requests": 42,
+            "url": "/favicon.ico"
+          },
+          {
+            "bandwidth": 72739,
+            "requests": 15,
+            "url": "/calib/p1.html"
+          },
+          {
+            "bandwidth": 84672,
+            "requests": 14,
+            "url": "/calib/p4.html"
+          },
+          {
+            "bandwidth": 95948,
+            "requests": 14,
+            "url": "/calib/p2.html"
+          },
+          {
+            "bandwidth": 84672,
+            "requests": 14,
+            "url": "/calib/p3.html"
+          },
+          {
+            "bandwidth": 105142,
+            "requests": 14,
+            "url": "/calib/p6.html"
+          },
+          {
+            "bandwidth": 84672,
+            "requests": 14,
+            "url": "/calib/p5.html"
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 127948,
+            "requests": 42,
+            "url": "/favicon.ico"
+          },
+          {
+            "bandwidth": 72739,
+            "requests": 15,
+            "url": "/calib/p1.html"
+          },
+          {
+            "bandwidth": 84672,
+            "requests": 14,
+            "url": "/calib/p4.html"
+          },
+          {
+            "bandwidth": 95948,
+            "requests": 14,
+            "url": "/calib/p2.html"
+          },
+          {
+            "bandwidth": 84672,
+            "requests": 14,
+            "url": "/calib/p3.html"
+          },
+          {
+            "bandwidth": 105142,
+            "requests": 14,
+            "url": "/calib/p6.html"
+          },
+          {
+            "bandwidth": 84672,
+            "requests": 14,
+            "url": "/calib/p5.html"
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t1",
+      "metric": "top-user-agents",
+      "filters": {
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopUserAgents": [
+          {
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+            "requests": 37
+          },
+          {
+            "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36",
+            "requests": 24
+          },
+          {
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+            "requests": 24
+          },
+          {
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+            "requests": 12
+          },
+          {
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+            "requests": 12
+          },
+          {
+            "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:160.0) Gecko/20100101 Firefox/160.0",
+            "requests": 6
+          },
+          {
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+            "requests": 6
+          },
+          {
+            "userAgent": "curl/8.14.1",
+            "requests": 6
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "requests": 37,
+            "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          {
+            "requests": 24,
+            "user_agent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36"
+          },
+          {
+            "requests": 24,
+            "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+          },
+          {
+            "requests": 12,
+            "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
+          },
+          {
+            "requests": 12,
+            "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36"
+          },
+          {
+            "requests": 6,
+            "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:160.0) Gecko/20100101 Firefox/160.0"
+          },
+          {
+            "requests": 6,
+            "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
+          },
+          {
+            "requests": 6,
+            "user_agent": "curl/8.14.1"
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-12-14T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "bandwidth",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnBandwidth": [
+          {
+            "ts": 1795911000,
+            "value": 136324.73333333334
+          },
+          {
+            "ts": 1795911060,
+            "value": 14572081.05
+          },
+          {
+            "ts": 1795911120,
+            "value": 34242716.7
+          },
+          {
+            "ts": 1795911180,
+            "value": 11627378.533333333
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-11-29 00:10:00",
+            "value": 136324.73333333334
+          },
+          {
+            "timestamp": "2026-11-29 00:11:00",
+            "value": 14572081.05
+          },
+          {
+            "timestamp": "2026-11-29 00:12:00",
+            "value": 34242716.7
+          },
+          {
+            "timestamp": "2026-11-29 00:13:00",
+            "value": 11627378.533333333
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "group_by": "time",
+        "interval_seconds": 60,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "blocked",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnBlocked": [
+          {
+            "reason": "rate_limit",
+            "requests": 311719
+          },
+          {
+            "reason": "js_challenge",
+            "requests": 3194
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "reason": "rate_limit",
+            "requests": 311719
+          },
+          {
+            "reason": "js_challenge",
+            "requests": 3194
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "cache",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnCache": [
+          {
+            "ts": 1795911000,
+            "cacheStatus": "",
+            "requests": 28801,
+            "bytes": 8179484
+          },
+          {
+            "ts": 1795911060,
+            "cacheStatus": "",
+            "requests": 179971,
+            "bytes": 874324863
+          },
+          {
+            "ts": 1795911120,
+            "cacheStatus": "",
+            "requests": 179882,
+            "bytes": 2054563002
+          },
+          {
+            "ts": 1795911180,
+            "cacheStatus": "",
+            "requests": 61080,
+            "bytes": 697642712
+          }
+        ]
+      },
+      "rest": {
+        "byte_hit_rate": 0.0,
+        "data": [],
+        "from": "2026-11-29T00:00:00Z",
+        "hit_bytes": 0,
+        "hit_rate": 0.0,
+        "hits": 0,
+        "miss_bytes": 0,
+        "misses": 0,
+        "to": "2026-11-29T12:00:00Z"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "file-extensions",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnFileExtensions": []
+      },
+      "rest": {
+        "data": [],
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "pops",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnPops": [
+          {
+            "pop": "BCN01",
+            "requests": 449734,
+            "bandwidth": 3634710061,
+            "cacheHitPct": 0.0
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 3634710061,
+            "cache_hit_pct": 0.0,
+            "pop": "BCN01",
+            "requests": 449734
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "requests",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnRequests": [
+          {
+            "ts": 1795911000,
+            "value": 480.01666666666665
+          },
+          {
+            "ts": 1795911060,
+            "value": 2999.516666666667
+          },
+          {
+            "ts": 1795911120,
+            "value": 2998.0333333333333
+          },
+          {
+            "ts": 1795911180,
+            "value": 1018.0
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-11-29 00:10:00",
+            "value": 480.01666666666665
+          },
+          {
+            "timestamp": "2026-11-29 00:11:00",
+            "value": 2999.516666666667
+          },
+          {
+            "timestamp": "2026-11-29 00:12:00",
+            "value": 2998.0333333333333
+          },
+          {
+            "timestamp": "2026-11-29 00:13:00",
+            "value": 1018.0
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "interval_seconds": 60,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "status-codes",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnStatusCodes": {
+          "status2xx": 0,
+          "status3xx": 134821,
+          "status4xx": 0,
+          "status5xx": 0,
+          "blocked": 314913
+        }
+      },
+      "rest": {
+        "blocked": 314913,
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "status_2xx": 0,
+        "status_3xx": 134821,
+        "status_4xx": 0,
+        "status_5xx": 0,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "summary",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnSummary": {
+          "totalRequests": 449734,
+          "totalBandwidth": 3634710061,
+          "cacheHitRate": 0.0,
+          "errorRate": 0.0,
+          "cacheHits": 0,
+          "cacheMisses": 0,
+          "cacheHitBytes": 0,
+          "cacheMissBytes": 0,
+          "cacheByteHitRate": 0.0,
+          "error4xxRate": 0.0,
+          "error5xxRate": 0.0,
+          "from": 1795910400,
+          "to": 1795953600
+        }
+      },
+      "rest": {
+        "cache_byte_hit_rate": 0.0,
+        "cache_hit_bytes": 0,
+        "cache_hit_rate": 0.0,
+        "cache_hits": 0,
+        "cache_miss_bytes": 0,
+        "cache_misses": 0,
+        "delta": null,
+        "domain": "www.shop.example",
+        "error_4xx_rate": 0.0,
+        "error_5xx_rate": 0.0,
+        "error_rate": 0.0,
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "previous": null,
+        "to": "2026-11-29T12:00:00Z",
+        "total_bandwidth": 3634710061,
+        "total_requests": 449734,
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "top-asn",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopAsns": [
+          {
+            "asn": 26141,
+            "organization": "CubePath",
+            "requests": 449734,
+            "bandwidth": 3634710061
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "asn": 26141,
+            "asn_name": "CubePath",
+            "bandwidth": 3634710061,
+            "requests": 449734
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "top-countries",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopCountries": [
+          {
+            "country": "ES",
+            "requests": 449734,
+            "bandwidth": 3634710061
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 3634710061,
+            "country_code": "ES",
+            "country_name": "ES",
+            "requests": 449734
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "top-urls",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopUrls": []
+      },
+      "rest": {
+        "data": [],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t2",
+      "metric": "top-user-agents",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnTopUserAgents": [
+          {
+            "userAgent": "hey/0.0.1",
+            "requests": 449733
+          },
+          {
+            "userAgent": "curl/8.14.1",
+            "requests": 1
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "requests": 449733,
+            "user_agent": "hey/0.0.1"
+          },
+          {
+            "requests": 1,
+            "user_agent": "curl/8.14.1"
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t3a",
+      "metric": "bandwidth",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "group_by": "region",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnBandwidthByRegion": [
+          {
+            "bandwidth": 3634710061,
+            "region": "europe",
+            "requests": 449734
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 3634710061,
+            "region": "europe",
+            "requests": 449734
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "group_by": "region",
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t3b",
+      "metric": "summary",
+      "filters": {
+        "compare": "previous_period",
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnSummary": {
+          "totalRequests": 449734,
+          "totalBandwidth": 3634710061,
+          "cacheHitRate": 0.0,
+          "errorRate": 0.0,
+          "cacheHits": 0,
+          "cacheMisses": 0,
+          "cacheHitBytes": 0,
+          "cacheMissBytes": 0,
+          "cacheByteHitRate": 0.0,
+          "error4xxRate": 0.0,
+          "error5xxRate": 0.0,
+          "from": 1795910400,
+          "to": 1795953600,
+          "previous": {
+            "from": 1795867200,
+            "to": 1795910400,
+            "totalRequests": 0,
+            "totalBandwidth": 0,
+            "cacheHitRate": 0.0,
+            "errorRate": 0.0
+          },
+          "delta": {
+            "totalRequestsPct": null,
+            "totalBandwidthPct": null,
+            "cacheHitRatePp": null,
+            "errorRatePp": null
+          }
+        }
+      },
+      "rest": {
+        "cache_byte_hit_rate": 0.0,
+        "cache_hit_bytes": 0,
+        "cache_hit_rate": 0.0,
+        "cache_hits": 0,
+        "cache_miss_bytes": 0,
+        "cache_misses": 0,
+        "delta": {
+          "cache_hit_rate_pp": null,
+          "error_rate_pp": null,
+          "total_bandwidth_pct": null,
+          "total_requests_pct": null
+        },
+        "domain": "www.shop.example",
+        "error_4xx_rate": 0.0,
+        "error_5xx_rate": 0.0,
+        "error_rate": 0.0,
+        "from": "2026-11-29T00:00:00Z",
+        "period_minutes": 720,
+        "previous": {
+          "cache_hit_rate": 0.0,
+          "error_rate": 0.0,
+          "from": "2026-11-28T12:00:00Z",
+          "to": "2026-11-29T00:00:00Z",
+          "total_bandwidth": 0,
+          "total_requests": 0
+        },
+        "to": "2026-11-29T12:00:00Z",
+        "total_bandwidth": 3634710061,
+        "total_requests": 449734,
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t3b1",
+      "metric": "summary",
+      "filters": {
+        "compare": "previous_period",
+        "from": "2026-12-14T00:00:00Z",
+        "to": "2026-12-14T12:00:00Z"
+      },
+      "graphql": {
+        "cdnSummary": {
+          "totalRequests": 127,
+          "totalBandwidth": 655793,
+          "cacheHitRate": 18.42,
+          "errorRate": 42.11,
+          "cacheHits": 14,
+          "cacheMisses": 62,
+          "cacheHitBytes": 7700,
+          "cacheMissBytes": 54152,
+          "cacheByteHitRate": 12.45,
+          "error4xxRate": 0.0,
+          "error5xxRate": 42.11,
+          "from": 1797206400,
+          "to": 1797249600,
+          "previous": {
+            "from": 1797163200,
+            "to": 1797206400,
+            "totalRequests": 110,
+            "totalBandwidth": 92939,
+            "cacheHitRate": 15.45,
+            "errorRate": 34.55
+          },
+          "delta": {
+            "totalRequestsPct": 15.5,
+            "totalBandwidthPct": 605.6,
+            "cacheHitRatePp": 3.0,
+            "errorRatePp": 7.6
+          }
+        }
+      },
+      "rest": {
+        "cache_byte_hit_rate": 12.45,
+        "cache_hit_bytes": 7700,
+        "cache_hit_rate": 18.42,
+        "cache_hits": 14,
+        "cache_miss_bytes": 54152,
+        "cache_misses": 62,
+        "delta": {
+          "cache_hit_rate_pp": 3.0,
+          "error_rate_pp": 7.6,
+          "total_bandwidth_pct": 605.6,
+          "total_requests_pct": 15.5
+        },
+        "domain": "www.shop.example",
+        "error_4xx_rate": 0.0,
+        "error_5xx_rate": 42.11,
+        "error_rate": 42.11,
+        "from": "2026-12-14T00:00:00Z",
+        "period_minutes": 720,
+        "previous": {
+          "cache_hit_rate": 15.45,
+          "error_rate": 34.55,
+          "from": "2026-12-13T12:00:00Z",
+          "to": "2026-12-14T00:00:00Z",
+          "total_bandwidth": 92939,
+          "total_requests": 110
+        },
+        "to": "2026-12-14T12:00:00Z",
+        "total_bandwidth": 655793,
+        "total_requests": 127,
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t3c",
+      "metric": "bandwidth",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnBandwidth": [
+          {
+            "ts": 1795910400,
+            "value": 1009641.6836111111
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-11-29 00:00:00",
+            "value": 1009641.6836111111
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "group_by": "time",
+        "interval_seconds": 3600,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t3c",
+      "metric": "cache",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnCache": [
+          {
+            "ts": 1795910400,
+            "cacheStatus": "",
+            "requests": 449734,
+            "bytes": 3634710061
+          }
+        ]
+      },
+      "rest": {
+        "byte_hit_rate": 0.0,
+        "data": [],
+        "from": "2026-11-29T00:00:00Z",
+        "hit_bytes": 0,
+        "hit_rate": 0.0,
+        "hits": 0,
+        "miss_bytes": 0,
+        "misses": 0,
+        "to": "2026-11-29T12:00:00Z"
+      }
+    },
+    {
+      "read": "t3c",
+      "metric": "requests",
+      "filters": {
+        "from": "2026-11-29T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-11-29T12:00:00Z"
+      },
+      "graphql": {
+        "cdnRequests": [
+          {
+            "ts": 1795910400,
+            "value": 124.92611111111111
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-11-29 00:00:00",
+            "value": 124.92611111111111
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-11-29T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-11-29T12:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "bandwidth",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnBandwidth": [
+          {
+            "ts": 1797166800,
+            "value": 0.7063888888888888
+          },
+          {
+            "ts": 1797170400,
+            "value": 105.0925
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-12-13 13:00:00",
+            "value": 0.7063888888888888
+          },
+          {
+            "timestamp": "2026-12-13 14:00:00",
+            "value": 105.0925
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "group_by": "time",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "blocked",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnBlocked": []
+      },
+      "rest": {
+        "data": [],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "cache",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnCache": [
+          {
+            "ts": 1797166800,
+            "cacheStatus": "MISS",
+            "requests": 3,
+            "bytes": 2543
+          },
+          {
+            "ts": 1797170400,
+            "cacheStatus": "MISS",
+            "requests": 447,
+            "bytes": 378333
+          }
+        ]
+      },
+      "rest": {
+        "byte_hit_rate": 0.0,
+        "data": [
+          {
+            "hit_bytes": 0,
+            "hits": 0,
+            "miss_bytes": 2543,
+            "misses": 3,
+            "timestamp": "2026-12-13 13:00:00"
+          },
+          {
+            "hit_bytes": 0,
+            "hits": 0,
+            "miss_bytes": 378333,
+            "misses": 447,
+            "timestamp": "2026-12-13 14:00:00"
+          }
+        ],
+        "from": "2026-12-01T00:00:00Z",
+        "hit_bytes": 0,
+        "hit_rate": 0.0,
+        "hits": 0,
+        "miss_bytes": 380876,
+        "misses": 450,
+        "to": "2026-12-15T00:00:00Z"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "file-extensions",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnFileExtensions": [
+          {
+            "bandwidth": 380876,
+            "extension": "txt",
+            "requests": 450
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 380876,
+            "extension": "txt",
+            "requests": 450
+          }
+        ],
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-15T00:00:00Z"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "pops",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnPops": [
+          {
+            "pop": "BCN01",
+            "requests": 450,
+            "bandwidth": 380876,
+            "cacheHitPct": 0.0
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 380876,
+            "cache_hit_pct": 0.0,
+            "pop": "BCN01",
+            "requests": 450
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "requests",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnRequests": [
+          {
+            "ts": 1797166800,
+            "value": 0.0008333333333333334
+          },
+          {
+            "ts": 1797170400,
+            "value": 0.12416666666666666
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "timestamp": "2026-12-13 13:00:00",
+            "value": 0.0008333333333333334
+          },
+          {
+            "timestamp": "2026-12-13 14:00:00",
+            "value": 0.12416666666666666
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "status-codes",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnStatusCodes": {
+          "status2xx": 0,
+          "status3xx": 0,
+          "status4xx": 450,
+          "status5xx": 0,
+          "blocked": 0
+        }
+      },
+      "rest": {
+        "blocked": 0,
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "status_2xx": 0,
+        "status_3xx": 0,
+        "status_4xx": 450,
+        "status_5xx": 0,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "summary",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnSummary": {
+          "totalRequests": 450,
+          "totalBandwidth": 380876,
+          "cacheHitRate": 0.0,
+          "errorRate": 100.0,
+          "cacheHits": 0,
+          "cacheMisses": 450,
+          "cacheHitBytes": 0,
+          "cacheMissBytes": 380876,
+          "cacheByteHitRate": 0.0,
+          "error4xxRate": 100.0,
+          "error5xxRate": 0.0,
+          "from": 1796083200,
+          "to": 1797292800
+        }
+      },
+      "rest": {
+        "cache_byte_hit_rate": 0.0,
+        "cache_hit_bytes": 0,
+        "cache_hit_rate": 0.0,
+        "cache_hits": 0,
+        "cache_miss_bytes": 380876,
+        "cache_misses": 450,
+        "delta": null,
+        "domain": "www.shop.example",
+        "error_4xx_rate": 100.0,
+        "error_5xx_rate": 0.0,
+        "error_rate": 100.0,
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "previous": null,
+        "to": "2026-12-15T00:00:00Z",
+        "total_bandwidth": 380876,
+        "total_requests": 450,
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "top-asn",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnTopAsns": [
+          {
+            "asn": 26141,
+            "organization": "CubePath",
+            "requests": 450,
+            "bandwidth": 380876
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "asn": 26141,
+            "asn_name": "CubePath",
+            "bandwidth": 380876,
+            "requests": 450
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "top-countries",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnTopCountries": [
+          {
+            "country": "ES",
+            "requests": 450,
+            "bandwidth": 380876
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 380876,
+            "country_code": "ES",
+            "country_name": "ES",
+            "requests": 450
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "top-urls",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnTopUrls": [
+          {
+            "bandwidth": 1700,
+            "requests": 2,
+            "url": "/f4-e2e-3.txt"
+          },
+          {
+            "bandwidth": 1700,
+            "requests": 2,
+            "url": "/f4-e2e-2.txt"
+          },
+          {
+            "bandwidth": 1686,
+            "requests": 2,
+            "url": "/f4-e2e-1.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-8.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-256.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-319.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-283.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-78.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-246.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-291.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-106.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-281.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-216.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-223.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-102.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-222.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-41.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-65.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-359.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-362.txt"
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "bandwidth": 1700,
+            "requests": 2,
+            "url": "/f4-e2e-3.txt"
+          },
+          {
+            "bandwidth": 1700,
+            "requests": 2,
+            "url": "/f4-e2e-2.txt"
+          },
+          {
+            "bandwidth": 1686,
+            "requests": 2,
+            "url": "/f4-e2e-1.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-8.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-256.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-319.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-283.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-78.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-246.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-291.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-106.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-281.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-216.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-223.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-102.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-222.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-41.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-65.txt"
+          },
+          {
+            "bandwidth": 850,
+            "requests": 1,
+            "url": "/f4-e2e-359.txt"
+          },
+          {
+            "bandwidth": 843,
+            "requests": 1,
+            "url": "/f4-e2e-362.txt"
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    },
+    {
+      "read": "t4",
+      "metric": "top-user-agents",
+      "filters": {
+        "from": "2026-12-01T00:00:00Z",
+        "interval_seconds": 3600,
+        "to": "2026-12-15T00:00:00Z"
+      },
+      "graphql": {
+        "cdnTopUserAgents": [
+          {
+            "userAgent": "curl/8.14.1",
+            "requests": 450
+          }
+        ]
+      },
+      "rest": {
+        "data": [
+          {
+            "requests": 450,
+            "user_agent": "curl/8.14.1"
+          }
+        ],
+        "domain": "www.shop.example",
+        "from": "2026-12-01T00:00:00Z",
+        "period_minutes": 20160,
+        "to": "2026-12-15T00:00:00Z",
+        "zone_uuid": "3f0c9b1e-5a6d-4c7e-9f21-0a1b2c3d4e5f"
+      }
+    }
+  ]
+}

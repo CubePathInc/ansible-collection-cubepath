@@ -37,9 +37,13 @@ detail, below). The token needs the scope of the data:
 | `managed_database_info` `metrics`, and `engine_version`, `health`, `metrics_available`, `nodes` of `managed_database` | `managedDatabase { metrics, engineVersion, metricsAvailable, health, nodes }` | `managed_database:read` |
 | `object_storage_info` `usage` | `objectStorageUsage` | `object_storage:read` |
 
-The data of a metric that GraphQL does not carry is rebuilt as the REST route did: `domain` comes from the zone and
-`from`/`to` of the metrics other than `summary` are computed from the clock of the controller (the last 30
-seconds are left out); `country_name` of `top-countries` is the country code. `object_storage_info` `usage` keeps
+The data of a metric that GraphQL does not carry is rebuilt as the REST route did: `domain` comes from the zone;
+`from`/`to` of the metrics other than `summary` are the `from`/`to` of `metrics_filters` (`to` never later than 30
+seconds ago), and for `metrics_minutes` they are computed from the clock of the controller on a 30-second mark (the
+last 30 seconds are left out), so they can be up to a minute off the window the API read; `period_minutes` is
+`metrics_minutes`, or the length of `from`/`to` in minutes rounded up, and only the metrics that had it in REST give it
+(`requests`, `bandwidth`, `cache` and `file-extensions` have none); `cache` has a bucket only for the times with HIT or
+MISS requests; `country_name` of `top-countries` is the country code. `object_storage_info` `usage` keeps
 its keys, and whole numbers come without a decimal part (`2160`, not `2160.0`). `ddos_attack_info` still reads the
 traffic graph of an attack through REST: it is not data of the platform (it comes from an external API) and the
 GraphQL API has no field for it.

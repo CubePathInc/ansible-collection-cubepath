@@ -18,7 +18,7 @@
         "skills",
         "dashboard"
       ],
-      "note": "group_by=region is the separate field cdnBandwidthByRegion.",
+      "note": "group_by=region is the separate field cdnBandwidthByRegion. The REST response has no period_minutes.",
       "graphql": {
         "fields": [
           "cdnBandwidthByRegion"
@@ -41,7 +41,7 @@
         "skills",
         "dashboard"
       ],
-      "note": "group_by=time. Bytes per second, same unit.",
+      "note": "group_by=time. Bytes per second, same unit. The REST response has no period_minutes.",
       "graphql": {
         "fields": [
           "cdnBandwidth"
@@ -156,7 +156,7 @@
         "skills",
         "dashboard"
       ],
-      "note": "REST timestamp is 'YYYY-MM-DD HH:MM:SS' UTC; GraphQL ts is Unix seconds.",
+      "note": "REST timestamp is 'YYYY-MM-DD HH:MM:SS' UTC; GraphQL ts is Unix seconds. The REST response has no period_minutes.",
       "graphql": {
         "fields": [
           "cdnRequests"

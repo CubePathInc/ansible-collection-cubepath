@@ -8,7 +8,8 @@ __metaclass__ = type
 # fixture must come back as the REST answer of the fixture (the output of the module did not change).
 #
 # The differences that are on purpose are listed in each test and in docs: `from`/`to` of the metrics other
-# than the summary are computed from the clock, `country_name` is the country code (what the REST route gave),
+# than the summary are computed from the clock for the last `minutes` (the absolute windows are tested against the
+# live API in test_cdn_metrics_live.py), `country_name` is the country code (what the REST route gave),
 # and the fixture of the node metrics has no allocatable CPU (added here) and only one VPS series.
 
 import json

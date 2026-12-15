@@ -60,8 +60,8 @@ options:
               separated), C(asn), C(status), C(status_range) (C(4xx)), C(cache_status) (C(HIT) or C(MISS)),
               C(device_type), C(path_prefix), C(host), C(method), C(pop), C(rule), C(interval_seconds) or C(limit).
             - C(rule) takes uuids of rules of I(zone_uuid) and names of the protections of the system, which are
-              sent in lower case. Each uuid is read from the rules of the zone first: the uuid of a rule of another
-              zone fails the module with C(Rule not found), as the API did.
+              sent in lower case. Each uuid is read from the rules of the zone first, and the uuid of a rule of
+              another zone fails the module with C(Rule not found), as the API did.
             - C(from) and C(to) (ISO 8601 or Unix seconds) read an absolute window instead of I(metrics_minutes).
             - C(group_by=region) gives C(bandwidth) by region instead of over time, and C(compare=previous_period)
               adds C(previous) and C(delta) to C(summary).

@@ -203,6 +203,7 @@ def test_zone_metrics_a_rule_uuid_of_another_zone_fails_with_rule_not_found_like
     set_module_args({'api_token': 't', 'api_url': 'https://api.example.test', 'zone_uuid': ZONE,
                      'metrics': ['summary'], 'metrics_filters': {
                          'from': '2026-12-01T00:00:00Z', 'to': '2026-12-15T00:00:00Z', 'rule': OTHER_ZONE_RULE}})
+    failure = None
     try:
         cdn_zone_info.main()
     except Failed as error:

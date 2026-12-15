@@ -15,7 +15,12 @@ __metaclass__ = type
 #   - `cache` sums the buckets into the totals and the hit rates (a bucket only for the HIT and MISS rows),
 #     `top-asn` falls back to `AS<n>` for an empty name, `top-countries` gives the country code as
 #     `country_name` (as the REST route did).
+#
+# The `rule` filter is the one of the REST routes (cubepath-api `cdn_query.rule_names`): the names of the system go
+# in lower case, as the log holds them, and every rule uuid has to be a rule of the zone (`check_rules`, 404
+# `Rule not found` otherwise) before any metric is read.
 
+import re
 import time
 
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_graphql import (
@@ -30,7 +35,7 @@ METRICS = (
 # Filters of the REST routes (comma separated text) and the key of the GraphQL `CdnFilter` each one is.
 _LIST_FILTERS = (
     ('host', 'hosts'), ('method', 'methods'), ('http_version', 'httpVersions'), ('tls_version', 'tlsVersions'),
-    ('content_type', 'contentTypes'), ('pop', 'pops'), ('rule', 'rules'), ('ja4', 'ja4s'),
+    ('content_type', 'contentTypes'), ('pop', 'pops'), ('ja4', 'ja4s'),
 )
 _TEXT_FILTERS = (('path_prefix', 'pathPrefix'), ('client_ip', 'clientIp'), ('referer_host', 'refererHost'))
 _STATUS_RANGES = {'2xx': (200, 300), '3xx': (300, 400), '4xx': (400, 500), '5xx': (500, 600)}
@@ -43,6 +48,10 @@ _OMIT = {
     'blocked': ('status', 'status_range', 'cache_status'),
 }
 _WINDOW_KEYS = ('from', 'to')
+# An entry of the `rule` filter: the uuid of a rule of the zone or the name of a protection of the system
+# (cubepath-api `parse_rule_filter`, which checks the name in lower case).
+_RULE_UUID = re.compile(r'^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}\Z')
+_SYSTEM_RULE = re.compile(r'^[a-z0-9_]{1,64}\Z')
 
 # One entry per metric: GraphQL field, the selection and the arguments it takes besides the window and the filter.
 _SPEC = {
@@ -98,6 +107,44 @@ def _int_csv(value, name):
         raise FilterError('%s filter must be a CSV of integers' % name)
 
 
+def _rules(value):
+    """The entries of a `rule` filter as REST sent them on: in lower case, each once.
+
+    The REST route lower-cased the names of the system; a uuid is the same rule in any case (its matcher names are
+    lower case).
+    """
+    out = []
+    for entry in _csv(value):
+        entry = entry.lower()
+        if entry not in out:
+            out.append(entry)
+    return out
+
+
+def rule_uuids(filters):
+    """The rule uuids of the `rule` filter, to look up in the zone before the metrics are read.
+
+    None of them when an entry is neither a uuid nor a name of the system: REST refused that list (400) before it
+    looked for any rule, and GraphQL refuses it the same way.
+    """
+    value = (filters or {}).get('rule')
+    entries = _rules(value) if value not in (None, '') else []
+    if not all(_RULE_UUID.match(e) or _SYSTEM_RULE.match(e) for e in entries):
+        return []
+    return [e for e in entries if _RULE_UUID.match(e)]
+
+
+def check_rules(api, zone_uuid, filters):
+    """Fail as the REST routes did when a uuid of the `rule` filter is not a rule of the zone.
+
+    REST answered 404 `Rule not found` for the uuid of a rule of another zone, where GraphQL reads the matcher names
+    of any uuid and answers zeros. Each uuid is read once from the rule route of the zone, which answers that same
+    404 (and its text in the language of the user); `api.get` ends the module with it.
+    """
+    for uuid in rule_uuids(filters):
+        api.get('/cdn/zones/%s/rules/%s' % (zone_uuid, uuid))
+
+
 def build_filter(filters, omit=()):
     """The `CdnFilter` input of the REST-style filters the module takes, or None when there is none."""
     out = {}
@@ -124,6 +171,8 @@ def build_filter(filters, omit=()):
     for rest_name, name in _LIST_FILTERS:
         if values.get(rest_name) and _csv(values[rest_name]):
             out[name] = _csv(values[rest_name])
+    if values.get('rule') and _rules(values['rule']):
+        out['rules'] = _rules(values['rule'])
     return out or None
 
 

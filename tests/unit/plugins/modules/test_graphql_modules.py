@@ -120,6 +120,101 @@ def test_zone_metrics_a_bad_status_range_is_refused_like_the_rest_route(run):
     assert graphql_calls(api) == []
 
 
+# A WAF rule of another zone of the organization (the case of the live smoke of 2026-12-15).
+OTHER_ZONE_RULE = '2d413bf2-8694-4345-987f-a809198064a5'
+ZONE_RULE = '9a8b7c6d-1111-4222-8333-444455556666'
+
+
+def test_zone_metrics_rule_names_of_the_system_go_in_lower_case_like_the_rest_route(run):
+    # REST lower-cased the names of the system (cdn_query.rule_names); the log holds them in lower case
+    status, result, api = run(cdn_zone_info, {
+        'zone_uuid': ZONE, 'metrics': ['summary', 'blocked'],
+        'metrics_filters': {'from': '2026-12-01T00:00:00Z', 'to': '2026-12-15T00:00:00Z', 'rule': 'BF_TOOL, Bf_Js,bf_tool'},
+    }, {
+        ('GET', '/cdn/zones/%s' % ZONE): {'domain': 'a.example'},
+        GRAPHQL: answers('cdn-metrics-summary', 'cdn-metrics-blocked'),
+    })
+    assert status == 'exit'
+    assert [c['variables']['filter'] for c in graphql_calls(api)] == [{'rules': ['bf_tool', 'bf_js']}] * 2
+    # a name of the system is no rule of the zone: nothing is looked up
+    assert [c[1] for c in rest_calls(api)] == ['/cdn/zones/%s' % ZONE]
+
+
+def test_zone_metrics_rule_uuids_are_checked_once_against_the_rules_of_the_zone(run):
+    status, result, api = run(cdn_zone_info, {
+        'zone_uuid': ZONE, 'metrics': ['summary', 'blocked'],
+        'metrics_filters': {'rule': '%s,BF_JS,%s' % (ZONE_RULE.upper(), ZONE_RULE)},
+    }, {
+        ('GET', '/cdn/zones/%s' % ZONE): {'domain': 'a.example'},
+        ('GET', '/cdn/zones/%s/rules/%s' % (ZONE, ZONE_RULE)): {'uuid': ZONE_RULE, 'rule_type': 'js_challenge'},
+        GRAPHQL: answers('cdn-metrics-summary', 'cdn-metrics-blocked'),
+    })
+    assert status == 'exit'
+    assert [c[1] for c in rest_calls(api)] == ['/cdn/zones/%s' % ZONE, '/cdn/zones/%s/rules/%s' % (ZONE, ZONE_RULE)]
+    assert [c['variables']['filter'] for c in graphql_calls(api)] == [{'rules': [ZONE_RULE, 'bf_js']}] * 2
+
+
+def test_zone_metrics_a_rule_filter_with_a_bad_entry_is_refused_before_any_rule_is_looked_up(run):
+    # REST refused the list (400) before it looked for the rules of the zone (404): GraphQL refuses it the same way
+    status, result, api = run(cdn_zone_info, {
+        'zone_uuid': ZONE, 'metrics': ['summary'], 'metrics_filters': {'rule': 'not a rule,%s' % OTHER_ZONE_RULE},
+    }, {('GET', '/cdn/zones/%s' % ZONE): {'domain': 'a.example'}, GRAPHQL: answers('cdn-metrics-summary')})
+    assert [c[1] for c in rest_calls(api)] == ['/cdn/zones/%s' % ZONE]
+    assert graphql_calls(api)[0]['variables']['filter'] == {'rules': ['not a rule', OTHER_ZONE_RULE]}
+
+
+class Served(object):
+    """An answer of open_url."""
+
+    def __init__(self, body):
+        self.body = json.dumps(body).encode()
+
+    def getcode(self):
+        return 200
+
+    def read(self):
+        return self.body
+
+
+def test_zone_metrics_a_rule_uuid_of_another_zone_fails_with_rule_not_found_like_the_rest_route(monkeypatch, set_module_args):
+    import io
+    from ansible.module_utils.six.moves.urllib.error import HTTPError
+    from ansible_collections.cubepathinc.cloud.plugins.module_utils import cubepath_api
+
+    class Failed(Exception):
+        pass
+
+    sent = []
+
+    def open_url(url, method=None, headers=None, data=None, timeout=None, validate_certs=None):
+        sent.append((method, url))
+        if '/rules/' in url:
+            # the answer of GET /cdn/zones/{zone}/rules/{rule} for a rule of another zone
+            raise HTTPError(url, 404, 'Not Found', {}, io.BytesIO(b'{"detail":"Rule not found"}'))
+        if url.endswith('/graphql'):
+            return Served({'data': fixture('cdn-metrics-summary')['data']})
+        return Served({'uuid': ZONE, 'domain': 'www.shop.example'})
+
+    def fail_json(self, **kwargs):
+        raise Failed(kwargs)
+
+    monkeypatch.setattr(cubepath_api, 'open_url', open_url)
+    monkeypatch.setattr(basic.AnsibleModule, 'fail_json', fail_json)
+    set_module_args({'api_token': 't', 'api_url': 'https://api.example.test', 'zone_uuid': ZONE,
+                     'metrics': ['summary'], 'metrics_filters': {
+                         'from': '2026-12-01T00:00:00Z', 'to': '2026-12-15T00:00:00Z', 'rule': OTHER_ZONE_RULE}})
+    try:
+        cdn_zone_info.main()
+    except Failed as error:
+        failure = error.args[0]
+    else:
+        raise AssertionError('the module did not fail')
+    rule = 'https://api.example.test/cdn/zones/%s/rules/%s' % (ZONE, OTHER_ZONE_RULE)
+    assert failure['msg'] == 'API request failed: GET %s - Rule not found' % rule
+    # no metric is read
+    assert sent == [('GET', 'https://api.example.test/cdn/zones/%s' % ZONE), ('GET', rule)]
+
+
 def test_zone_metrics_filters_become_the_graphql_filter():
     query, variables, field, key = cubepath_cdn_metrics.build_request('top-urls', ZONE, 60, {
         'country': 'es, us', 'asn': '64496,64497', 'status_range': '4xx', 'cache_status': 'miss',

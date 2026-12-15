@@ -59,6 +59,9 @@ options:
             - Filters applied to the metrics, passed as they are. For example C(country) (ISO codes, comma
               separated), C(asn), C(status), C(status_range) (C(4xx)), C(cache_status) (C(HIT) or C(MISS)),
               C(device_type), C(path_prefix), C(host), C(method), C(pop), C(rule), C(interval_seconds) or C(limit).
+            - C(rule) takes uuids of rules of I(zone_uuid) and names of the protections of the system, which are
+              sent in lower case. Each uuid is read from the rules of the zone first: the uuid of a rule of another
+              zone fails the module with C(Rule not found), as the API did.
             - C(from) and C(to) (ISO 8601 or Unix seconds) read an absolute window instead of I(metrics_minutes).
             - C(group_by=region) gives C(bandwidth) by region instead of over time, and C(compare=previous_period)
               adds C(previous) and C(delta) to C(summary).
@@ -178,6 +181,8 @@ def gather_extra(module, api, zone_uuid, zone=None):
         domain = (zone or {}).get('domain')
         minutes = module.params['metrics_minutes']
         filters = module.params.get('metrics_filters') or {}
+        # A rule uuid of the `rule` filter that is not a rule of the zone fails here, as the REST routes did.
+        cubepath_cdn_metrics.check_rules(api, zone_uuid, filters)
         try:
             extra['metrics'] = dict(
                 (m, cubepath_cdn_metrics.fetch(api, zone_uuid, domain, m, minutes, filters)) for m in module.params['metrics'])

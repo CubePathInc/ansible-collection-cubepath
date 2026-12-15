@@ -43,8 +43,11 @@ seconds ago), and for `metrics_minutes` they are computed from the clock of the 
 last 30 seconds are left out), so they can be up to a minute off the window the API read; `period_minutes` is
 `metrics_minutes`, or the length of `from`/`to` in minutes rounded up, and only the metrics that had it in REST give it
 (`requests`, `bandwidth`, `cache` and `file-extensions` have none); `cache` has a bucket only for the times with HIT or
-MISS requests; `country_name` of `top-countries` is the country code. `object_storage_info` `usage` keeps
-its keys, and whole numbers come without a decimal part (`2160`, not `2160.0`). `ddos_attack_info` still reads the
+MISS requests; `country_name` of `top-countries` is the country code. The `rule` filter works as in REST: the names
+of the system go in lower case (`BF_JS` is `bf_js`), and each rule uuid is read from the rules of the zone before the
+metrics (`GET /cdn/zones/{zone}/rules/{rule}`), so the uuid of a rule of another zone fails the task with
+`Rule not found`. `object_storage_info` `usage` keeps its keys, and whole numbers come without a decimal part (`2160`,
+not `2160.0`). `ddos_attack_info` still reads the
 traffic graph of an attack through REST: it is not data of the platform (it comes from an external API) and the
 GraphQL API has no field for it.
 

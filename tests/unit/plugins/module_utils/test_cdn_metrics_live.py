@@ -51,6 +51,53 @@ def test_an_absolute_window_gives_the_rest_answer_of_the_live_api(read):
     assert variables['minutes'] == CAPTURE['metrics_minutes'] and variables['from'] < variables['to']
 
 
+def as_served(data):
+    """The GraphQL data as the server writes it: a whole Float is a JSON integer (28, 0), as Go encodes it."""
+    def number(text):
+        value = float(text)
+        return int(value) if value.is_integer() else value
+    return json.loads(json.dumps(data), parse_float=number)
+
+
+def typed(value):
+    """The value with the type of each number next to it, so that 0 and 0.0 differ."""
+    if isinstance(value, dict):
+        return dict((k, typed(v)) for k, v in value.items())
+    if isinstance(value, list):
+        return [typed(v) for v in value]
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return (type(value).__name__, value)
+    return value
+
+
+@pytest.mark.parametrize('read', CAPTURE['reads'], ids=lambda r: '%s-%s' % (r['read'], r['metric']))
+def test_a_float_of_the_rest_answer_stays_a_float_when_graphql_writes_it_whole(read):
+    # REST declared the rates, the series values and cache_hit_pct `float` (api/cdn/schemas.py): 0.0, 28.0, 1018.0
+    out = fetch(read['metric'], read['filters'], as_served(read['graphql']))[0]
+    assert typed(out) == typed(read['rest'])
+
+
+def test_the_whole_values_of_both_series_and_of_the_comparison_are_floats_and_the_counters_stay_integers():
+    for metric, field in (('requests', 'cdnRequests'), ('bandwidth', 'cdnBandwidth')):
+        out = fetch(metric, {}, {field: [{'ts': 60, 'value': 2}, {'ts': 120, 'value': 0.5}]}, minutes=5, now=600)[0]
+        assert typed([p['value'] for p in out['data']]) == [('float', 2.0), ('float', 0.5)]
+    data = empty_summary(1797321600, 1797325200)
+    data['cdnSummary']['previous'] = {'from': 1797318000, 'to': 1797321600, 'totalRequests': 99, 'totalBandwidth': 7,
+                                      'cacheHitRate': 50, 'errorRate': 0}
+    data['cdnSummary']['delta'] = {'totalRequestsPct': -100, 'totalBandwidthPct': -100, 'cacheHitRatePp': -50,
+                                   'errorRatePp': None}
+    out = fetch('summary', {'compare': 'previous_period'}, data)[0]
+    assert typed(dict((k, out[k]) for k in ('total_requests', 'cache_hits', 'cache_hit_rate', 'error_5xx_rate'))) == {
+        'total_requests': ('int', 0), 'cache_hits': ('int', 0), 'cache_hit_rate': ('float', 0.0),
+        'error_5xx_rate': ('float', 0.0)}
+    assert typed(out['previous']) == {
+        'from': '2026-12-15T07:00:00Z', 'to': '2026-12-15T08:00:00Z', 'total_requests': ('int', 99),
+        'total_bandwidth': ('int', 7), 'cache_hit_rate': ('float', 50.0), 'error_rate': ('float', 0.0)}
+    # a change without a period before to compare with stays null
+    assert typed(out['delta']) == {'total_requests_pct': ('float', -100.0), 'total_bandwidth_pct': ('float', -100.0),
+                                   'cache_hit_rate_pp': ('float', -50.0), 'error_rate_pp': None}
+
+
 @pytest.mark.parametrize('read', [r for r in CAPTURE['reads'] if r['metric'] in WITH_PERIOD],
                          ids=lambda r: '%s-%s' % (r['read'], r['metric']))
 def test_period_minutes_is_the_length_of_the_absolute_window_not_metrics_minutes(read):

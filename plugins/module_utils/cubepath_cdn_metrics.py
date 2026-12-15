@@ -14,7 +14,9 @@ __metaclass__ = type
 #     the routes that had it give it: `requests`, `bandwidth`, `cache` and `file-extensions` have none;
 #   - `cache` sums the buckets into the totals and the hit rates (a bucket only for the HIT and MISS rows),
 #     `top-asn` falls back to `AS<n>` for an empty name, `top-countries` gives the country code as
-#     `country_name` (as the REST route did).
+#     `country_name` (as the REST route did);
+#   - a figure the REST answer declared `float` is a float, also when it is whole: the server writes a whole Float
+#     as a JSON integer (`28`, `0`) where REST gave `28.0` and `0.0`.
 #
 # The `rule` filter is the one of the REST routes (cubepath-api `cdn_query.rule_names`): the names of the system go
 # in lower case, as the log holds them, and every rule uuid has to be a rule of the zone (`check_rules`, 404
@@ -52,6 +54,10 @@ _WINDOW_KEYS = ('from', 'to')
 # (cubepath-api `parse_rule_filter`, which checks the name in lower case).
 _RULE_UUID = re.compile(r'^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}\Z')
 _SYSTEM_RULE = re.compile(r'^[a-z0-9_]{1,64}\Z')
+# The figures the REST answers declared `float` (cubepath-api api/cdn/schemas.py), per part of the answer.
+_SUMMARY_FLOATS = ('cache_hit_rate', 'error_rate', 'cache_byte_hit_rate', 'error_4xx_rate', 'error_5xx_rate')
+_PREVIOUS_FLOATS = ('cache_hit_rate', 'error_rate')
+_DELTA_FLOATS = ('total_requests_pct', 'total_bandwidth_pct', 'cache_hit_rate_pp', 'error_rate_pp')
 
 # One entry per metric: GraphQL field, the selection and the arguments it takes besides the window and the filter.
 _SPEC = {
@@ -143,6 +149,18 @@ def check_rules(api, zone_uuid, filters):
     """
     for uuid in rule_uuids(filters):
         api.get('/cdn/zones/%s/rules/%s' % (zone_uuid, uuid))
+
+
+def _float(value):
+    """A GraphQL Float the REST answer gave as a float: `28` is `28.0`, null stays null."""
+    return None if value is None else float(value)
+
+
+def _floats(row, names):
+    for name in names:
+        if name in row:
+            row[name] = _float(row[name])
+    return row
 
 
 def build_filter(filters, omit=()):
@@ -289,9 +307,9 @@ def _cache(rows, start, end):
     return {
         'from': rfc3339(start), 'to': rfc3339(end),
         'hits': hits, 'misses': misses,
-        'hit_rate': _round(hits * 100.0 / total) if total > 0 else 0,
+        'hit_rate': _round(hits * 100.0 / total) if total > 0 else 0.0,
         'hit_bytes': hit_bytes, 'miss_bytes': miss_bytes,
-        'byte_hit_rate': _round(hit_bytes * 100.0 / (hit_bytes + miss_bytes)) if hit_bytes + miss_bytes > 0 else 0,
+        'byte_hit_rate': _round(hit_bytes * 100.0 / (hit_bytes + miss_bytes)) if hit_bytes + miss_bytes > 0 else 0.0,
         'data': [dict(timestamp=stamp, **values) for stamp, values in sorted(buckets.items())],
     }
 
@@ -302,7 +320,7 @@ def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
     rows = data[field]
     period, start, end = _read_window(minutes, filters, time.time() if now is None else now)
     if key == 'summary':
-        summary = snake_keys(rows)
+        summary = _floats(snake_keys(rows), _SUMMARY_FLOATS)
         if _window(minutes, filters)[0] is not None:
             # An absolute window: its length is the one of the window the server read, given in the answer.
             period = _minutes(summary['from'], summary['to'])
@@ -314,6 +332,9 @@ def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
         if summary['previous']:
             summary['previous']['from'] = rfc3339(summary['previous']['from'])
             summary['previous']['to'] = rfc3339(summary['previous']['to'])
+            _floats(summary['previous'], _PREVIOUS_FLOATS)
+        if summary['delta']:
+            _floats(summary['delta'], _DELTA_FLOATS)
         return dict(out, **summary)
     if key == 'cache':
         return _cache(rows, start, end)
@@ -325,7 +346,7 @@ def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
         out['interval_seconds'] = interval
         if key == 'bandwidth':
             out['group_by'] = 'time'
-        out['data'] = [{'timestamp': sql_time(r['ts']), 'value': r['value']} for r in rows]
+        out['data'] = [{'timestamp': sql_time(r['ts']), 'value': _float(r['value'])} for r in rows]
         return out
     if key == 'bandwidth-region':
         out['group_by'] = 'region'
@@ -346,6 +367,8 @@ def to_rest(key, data, zone_uuid, domain, minutes, filters, now=None):
         out['data'] = [{'user_agent': r['userAgent'], 'requests': r['requests']} for r in rows]
     elif key == 'blocked':
         out['data'] = [{'reason': r['reason'], 'requests': r['requests']} for r in rows]
+    elif key == 'pops':
+        out['data'] = [_floats(snake_keys(r), ('cache_hit_pct',)) for r in rows]
     else:
         out['data'] = [snake_keys(r) for r in rows]
     return out

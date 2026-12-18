@@ -1,0 +1,4 @@
+minor_changes:
+  - cloud_alert_channel - new channel types ``teams``, ``telegram``, ``pagerduty``, ``squadcast``, ``betterstack`` and ``signed_webhook``, with the options ``routing_key``, ``bot_token``, ``auth_token`` (secrets, ``no_log``), ``chat_id``, ``region``, ``severity`` and ``lang``. ``webhook_url`` also serves squadcast, betterstack, signed_webhook and teams. The module fails when an option does not belong to the type of the channel and when a required one is missing.
+  - cloud_alert_channel - the API shows a secret masked (``scheme://host/***abcd`` for URLs, ``****abcd`` for any other secret of 16 characters or more, ``********`` below), and the module compares the masked form of the secret you give, so a task that repeats the same secret reports no change. An empty ``auth_token`` removes it.
+  - cloud_alert_channel - a new ``signed_webhook`` channel returns ``signing_secret`` once, in the result of the task that creates it. Use ``no_log`` on that task.

@@ -15,6 +15,15 @@
         webhook_url: "{{ slack_webhook_url }}"
         state: present
 
+    - name: PagerDuty channel for the on-call rotation
+      cubepathinc.cloud.cloud_alert_channel:
+        api_token: "{{ cubepath_token }}"
+        name: oncall-pagerduty
+        type: pagerduty
+        routing_key: "{{ lookup('env', 'PAGERDUTY_ROUTING_KEY') }}"
+        severity: critical
+        state: present
+
     - name: Alert when web-01 stays above 90% CPU for 10 minutes
       cubepathinc.cloud.cloud_alert:
         api_token: "{{ cubepath_token }}"

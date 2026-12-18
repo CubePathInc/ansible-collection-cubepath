@@ -133,3 +133,106 @@ def test_new_target_and_signal_are_left_to_the_api(run):
     assert status == 'exit' and result['changed']
     assert api.writes()[0][2]['target_type'] == 'load_balancer'
     assert api.writes()[0][2]['threshold'] == 5000.0
+
+
+PD_KEY = '0123456789abcdef0123456789abcdef'
+
+
+def test_create_pagerduty_channel_sends_its_options(run):
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'oncall', 'type': 'pagerduty', 'routing_key': PD_KEY, 'region': 'eu', 'severity': 'critical',
+    }, {
+        ('GET', '/triggers/notificators/'): [],
+        ('POST', '/triggers/notificators/'): {'id': 'c-2', 'signing_secret': None},
+    })
+    assert status == 'exit' and result['changed']
+    assert 'signing_secret' not in result
+    assert api.writes() == [('POST', '/triggers/notificators/', {
+        'name': 'oncall', 'type': 'pagerduty',
+        'config': {'routing_key': PD_KEY, 'region': 'eu', 'severity': 'critical'},
+    }, None)]
+
+
+def test_create_signed_webhook_returns_the_signing_secret_once(run):
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'hook', 'type': 'signed_webhook', 'webhook_url': 'https://example.com/hook', 'auth_token': 'tok',
+    }, {
+        ('GET', '/triggers/notificators/'): [],
+        ('POST', '/triggers/notificators/'): {'id': 'c-3', 'signing_secret': 'whsec_abc'},
+    })
+    assert status == 'exit' and result['changed']
+    assert result['signing_secret'] == 'whsec_abc'
+
+
+def test_create_telegram_needs_token_and_chat(run):
+    status, result, api = run(cloud_alert_channel, {'name': 'tg', 'type': 'telegram', 'bot_token': '1:abc'}, {
+        ('GET', '/triggers/notificators/'): [],
+    })
+    assert status == 'fail' and 'chat_id' in result['msg']
+    assert api.writes() == []
+
+
+def test_option_of_another_type_fails(run):
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'oncall', 'type': 'pagerduty', 'routing_key': PD_KEY, 'webhook_url': 'https://example.com/x',
+    }, {('GET', '/triggers/notificators/'): []})
+    assert status == 'fail' and 'webhook_url' in result['msg']
+    assert api.writes() == []
+
+
+def test_email_channel_still_ignores_webhook_url(run):
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'mail', 'type': 'email', 'webhook_url': 'https://example.com/x',
+    }, {
+        ('GET', '/triggers/notificators/'): [],
+        ('POST', '/triggers/notificators/'): {'id': 'c-4'},
+    })
+    assert status == 'exit'
+    assert api.writes() == [('POST', '/triggers/notificators/', {'name': 'mail', 'type': 'email', 'config': {}}, None)]
+
+
+PAGERDUTY = [{'id': 'c-2', 'name': 'oncall', 'type': 'pagerduty', 'enabled': True,
+              'config': {'routing_key': '****cdef', 'region': 'us', 'severity': 'auto'}}]
+
+
+def test_pagerduty_with_same_masked_key_and_default_options_is_unchanged(run):
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'oncall', 'type': 'pagerduty', 'routing_key': PD_KEY, 'region': 'us', 'severity': 'auto',
+    }, {('GET', '/triggers/notificators/'): PAGERDUTY})
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_pagerduty_new_key_and_severity_are_sent(run):
+    new_key = 'ffffffffffffffffffffffffffff0000'
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'oncall', 'routing_key': new_key, 'severity': 'critical',
+    }, {
+        ('GET', '/triggers/notificators/'): PAGERDUTY,
+        ('PUT', '/triggers/notificators/c-2'): {},
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('PUT', '/triggers/notificators/c-2', {
+        'config': {'routing_key': new_key, 'severity': 'critical'}}, None)]
+
+
+def test_short_secret_is_masked_with_stars_only(run):
+    channels = [{'id': 'c-5', 'name': 'hook', 'type': 'signed_webhook', 'enabled': True,
+                 'config': {'webhook_url': 'https://example.com/***hook', 'auth_token': '********', 'severity': 'auto'}}]
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'hook', 'webhook_url': 'https://example.com/hook', 'auth_token': 'short',
+    }, {('GET', '/triggers/notificators/'): channels})
+    assert status == 'exit' and not result['changed']
+
+
+def test_empty_auth_token_removes_it_and_empty_url_is_ignored(run):
+    channels = [{'id': 'c-5', 'name': 'hook', 'type': 'signed_webhook', 'enabled': True,
+                 'config': {'webhook_url': 'https://example.com/***hook', 'auth_token': '********'}}]
+    status, result, api = run(cloud_alert_channel, {
+        'name': 'hook', 'webhook_url': '', 'auth_token': '',
+    }, {
+        ('GET', '/triggers/notificators/'): channels,
+        ('PUT', '/triggers/notificators/c-5'): {},
+    })
+    assert status == 'exit' and result['changed']
+    assert api.writes() == [('PUT', '/triggers/notificators/c-5', {'config': {'auth_token': ''}}, None)]

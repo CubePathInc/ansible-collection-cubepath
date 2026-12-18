@@ -16,7 +16,7 @@ DEFAULT_API_URL = 'https://api.cubepath.com'
 # Version of the collection, the same as `version` in galaxy.yml (a unit test compares them, so a
 # release bumps both). It goes into the User-Agent of every request, so the API logs can tell the
 # collection versions apart.
-COLLECTION_VERSION = '2.4.0'
+COLLECTION_VERSION = '2.5.0'
 USER_AGENT = 'CubePathAnsible/%s' % COLLECTION_VERSION
 # Name and version of the client on every request (REST and GraphQL), so the platform can tell the clients
 # and their versions apart: `X-CubePath-Client: <name>/<version>`.

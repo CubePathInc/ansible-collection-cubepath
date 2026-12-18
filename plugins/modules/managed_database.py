@@ -11,7 +11,7 @@ description:
     - The module finds an existing database by I(name), which is unique in the organization.
     - Provisioning and scaling are asynchronous. By default the module waits until the database is
       C(active), or gone when I(state=absent).
-    - On an existing database, I(label), the backup policy, I(allowed_cidrs) and I(protected) are updated in place, and a
+    - On an existing database, I(label), the backup policy, I(allowed_cidrs), I(allowed_cidr_lists) and I(protected) are updated in place, and a
       different I(replicas) or I(plan) scales it (one change at a time, waiting in between).
       I(engine), I(version) and I(topology) cannot be changed after creation.
 version_added: "1.5.0"
@@ -78,14 +78,26 @@ options:
         description:
             - Networks that can connect to the database, IPv4 or IPv6 CIDR, at most 32. Private, loopback, link-local
               and carrier-grade NAT ranges are refused.
-            - It must not be empty. To open the database to any address use I(open_to_any_address). Not changed when
-              omitted.
+            - It must not be empty, unless the database is restricted by I(allowed_cidr_lists) too. To open the database
+              to any address use I(open_to_any_address). Not changed when omitted.
+            - The networks the database accepts are these ones plus the entries of I(allowed_cidr_lists); the API limit of
+              32 applies to the whole set.
         type: list
         elements: str
+    allowed_cidr_lists:
+        description:
+            - UUIDs of Managed Lists of kind C(ip) of the organization (at most 10) whose entries are also allowed to
+              connect to the database. Editing a list updates the database that uses it.
+            - Every entry of a list must follow the rules of I(allowed_cidrs). Not changed when omitted. An empty list
+              removes the lists; it is refused when the database would be left without any allowed network, use
+              I(open_to_any_address) for that.
+        type: list
+        elements: str
+        version_added: "2.5.0"
     open_to_any_address:
         description:
             - When C(true) the database accepts connections from any address (the I(allowed_cidrs) are removed).
-            - Not changed when omitted or C(false). It cannot be combined with I(allowed_cidrs).
+            - Not changed when omitted or C(false). It cannot be combined with I(allowed_cidrs) or I(allowed_cidr_lists).
         type: bool
         version_added: "2.1.0"
     confirm_data_redundancy_loss:
@@ -138,6 +150,13 @@ EXAMPLES = r'''
     plan: "{{ clickhouse_plan }}"
     allowed_cidrs: [203.0.113.0/24]
 
+- name: Allow the office and the addresses of a Managed List
+  cubepathinc.cloud.managed_database:
+    api_token: "{{ cubepath_token }}"
+    name: analytics
+    allowed_cidrs: [203.0.113.0/24]
+    allowed_cidr_lists: ["{{ office_list_uuid }}"]
+
 - name: Scale it to 5 nodes
   cubepathinc.cloud.managed_database:
     api_token: "{{ cubepath_token }}"
@@ -154,7 +173,10 @@ EXAMPLES = r'''
 
 RETURN = r'''
 managed_database:
-    description: Managed database details (engine, version, status, endpoint, plan, location, backup policy...).
+    description:
+        - Managed database details (engine, version, status, endpoint, plan, location, backup policy...).
+        - C(allowed_cidrs) are the networks typed on the database, C(allowed_cidr_lists) the UUIDs of its Managed Lists
+          and C(allowed_cidrs_effective) the networks the firewall applies (null when open to any address).
     type: dict
     returned: when I(state=present)
 '''
@@ -180,9 +202,11 @@ OPERABLE = ('active', 'degraded')
 TRANSIENT = ('provisioning', 'updating', 'scaling', 'backing_up', 'restoring')
 
 
-def normalize_cidrs(module, values):
+def normalize_cidrs(module, values, allow_empty=False):
     """The networks as the API keeps them (a host is a /32, host bits are cleared), sorted."""
     if not values:
+        if allow_empty:
+            return []
         module.fail_json(msg='allowed_cidrs must not be empty: use open_to_any_address=true to open the database to any address')
     out = set()
     for value in values:
@@ -190,6 +214,17 @@ def normalize_cidrs(module, values):
             out.add(str(ipaddress.ip_network(value.strip(), strict=False)))
         except ValueError:
             module.fail_json(msg='%s is not an IPv4 or IPv6 network' % value)
+    return sorted(out)
+
+
+def normalize_lists(module, values):
+    """The list UUIDs, trimmed, without duplicates, sorted."""
+    out = set()
+    for value in values:
+        value = value.strip()
+        if not value:
+            module.fail_json(msg='allowed_cidr_lists must not contain empty values')
+        out.add(value)
     return sorted(out)
 
 
@@ -247,8 +282,13 @@ class Runner(object):
         }
         if p.get('replicas') is not None:
             data['replicas'] = p['replicas']
+        lists = normalize_lists(module, p['allowed_cidr_lists']) if p.get('allowed_cidr_lists') else []
         if p.get('allowed_cidrs') is not None:
-            data['allowed_cidrs'] = normalize_cidrs(module, p['allowed_cidrs'])
+            typed = normalize_cidrs(module, p['allowed_cidrs'], allow_empty=bool(lists))
+            if typed:
+                data['allowed_cidrs'] = typed
+        if lists:
+            data['allowed_cidr_lists'] = lists
         if p.get('topology'):
             data['topology'] = p['topology']
         backup = {}
@@ -276,12 +316,26 @@ class Runner(object):
             backup['retention_days'] = p['backup_retention_days']
         if backup:
             update['backup'] = backup
+        current_typed = sorted(current.get('allowed_cidrs') or [])
+        current_lists = sorted(current.get('allowed_cidr_lists') or [])
+        wanted_lists = normalize_lists(module, p['allowed_cidr_lists']) if p.get('allowed_cidr_lists') is not None else None
+        final_lists = current_lists if wanted_lists is None else wanted_lists
+        wanted_typed = None
         if p.get('allowed_cidrs') is not None:
-            wanted = normalize_cidrs(module, p['allowed_cidrs'])
-            if wanted != sorted(current.get('allowed_cidrs') or []):
-                update['allowed_cidrs'] = wanted
-        elif p.get('open_to_any_address') and current.get('allowed_cidrs'):
+            wanted_typed = normalize_cidrs(module, p['allowed_cidrs'], allow_empty=bool(final_lists))
+            if wanted_typed != current_typed:
+                update['allowed_cidrs'] = wanted_typed
+        if wanted_lists is not None:
+            final_typed = current_typed if wanted_typed is None else wanted_typed
+            if not wanted_lists and not final_typed:
+                module.fail_json(msg='allowed_cidr_lists must not be empty when the database has no allowed_cidrs: '
+                                     'use open_to_any_address=true to open the database to any address')
+            if wanted_lists != current_lists:
+                update['allowed_cidr_lists'] = wanted_lists or None
+        if p.get('open_to_any_address') and (current_typed or current_lists):
             update['allowed_cidrs'] = None
+            if current_lists:
+                update['allowed_cidr_lists'] = None
         if update:
             if module.check_mode:
                 module.exit_json(changed=True, managed_database=current)
@@ -334,6 +388,7 @@ def main():
         backup_hour_utc=dict(type='int'),
         backup_retention_days=dict(type='int'),
         allowed_cidrs=dict(type='list', elements='str'),
+        allowed_cidr_lists=dict(type='list', elements='str'),
         open_to_any_address=dict(type='bool'),
         confirm_data_redundancy_loss=dict(type='bool', default=False),
         protected=dict(type='bool'),
@@ -342,7 +397,7 @@ def main():
     )
     module = AnsibleModule(
         argument_spec=argument_spec,
-        mutually_exclusive=[('allowed_cidrs', 'open_to_any_address')],
+        mutually_exclusive=[('allowed_cidrs', 'open_to_any_address'), ('allowed_cidr_lists', 'open_to_any_address')],
         supports_check_mode=True,
     )
     if IPADDRESS_IMPORT_ERROR:

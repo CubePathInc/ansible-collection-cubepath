@@ -339,6 +339,84 @@ def test_create_sends_allowed_cidrs(run):
     assert api.writes()[0][2]['allowed_cidrs'] == ['203.0.113.0/24']
 
 
+def _db_routes(current):
+    return {
+        ('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}],
+        ('GET', '/managed-databases/md-1'): current,
+    }
+
+
+def test_allowed_cidr_lists_are_compared_as_a_set(run):
+    current = dict(ACTIVE, allowed_cidrs=['203.0.113.0/24'], allowed_cidr_lists=['l-1', 'l-2'],
+                   allowed_cidrs_effective=['198.51.100.0/24', '203.0.113.0/24'])
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidr_lists': ['l-2', 'l-1', 'l-1']}, _db_routes(current))
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidr_lists': ['l-1', 'l-3']}, _db_routes(current))
+    assert result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidr_lists': ['l-1', 'l-3']}, None)]
+
+
+def test_allowed_cidr_lists_keep_the_typed_networks_when_omitted(run):
+    current = dict(ACTIVE, allowed_cidrs=['203.0.113.0/24'], allowed_cidr_lists=['l-1'])
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidrs': ['203.0.113.0/24']}, _db_routes(current))
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_empty_allowed_cidrs_is_fine_when_lists_restrict_the_database(run):
+    current = dict(ACTIVE, allowed_cidrs=['203.0.113.0/24'], allowed_cidr_lists=['l-1'])
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidrs': []}, _db_routes(current))
+    assert result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidrs': []}, None)]
+
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidrs': [], 'allowed_cidr_lists': ['l-1']},
+                              _db_routes(dict(ACTIVE, allowed_cidrs=None, allowed_cidr_lists=['l-1'])))
+    assert status == 'exit' and not result['changed']
+    assert api.writes() == []
+
+
+def test_removing_the_only_restriction_is_refused(run):
+    current = dict(ACTIVE, allowed_cidrs=None, allowed_cidr_lists=['l-1'])
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidr_lists': []}, _db_routes(current))
+    assert status == 'fail' and 'open_to_any_address' in result['msg']
+    assert api.writes() == []
+
+    current = dict(ACTIVE, allowed_cidrs=['203.0.113.0/24'], allowed_cidr_lists=['l-1'])
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidr_lists': []}, _db_routes(current))
+    assert result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidr_lists': None}, None)]
+
+
+def test_open_to_any_address_removes_the_lists_too(run):
+    current = dict(ACTIVE, allowed_cidrs=None, allowed_cidr_lists=['l-1'])
+    status, result, api = run(managed_database, {'name': 'app-db', 'open_to_any_address': True}, _db_routes(current))
+    assert result['changed']
+    assert api.writes() == [('PATCH', '/managed-databases/md-1', {'allowed_cidrs': None, 'allowed_cidr_lists': None}, None)]
+
+
+def test_open_to_any_address_cannot_go_with_allowed_cidr_lists(run):
+    status, result, api = run(managed_database, {'name': 'app-db', 'allowed_cidr_lists': ['l-1'], 'open_to_any_address': True},
+                              {('GET', '/managed-databases/'): [{'uuid': 'md-1', 'name': 'app-db'}]})
+    assert status == 'fail' and 'mutually exclusive' in result['msg']
+    assert api.writes() == []
+
+
+def test_create_sends_allowed_cidr_lists(run):
+    status, result, api = run(managed_database, {
+        'name': 'ch', 'project_id': 1, 'engine': 'clickhouse', 'version': '1', 'plan': 'p-ch',
+        'allowed_cidrs': [], 'allowed_cidr_lists': ['l-2', 'l-1'], 'wait': False,
+    }, {
+        ('GET', '/managed-databases/'): ([], [{'uuid': 'md-1', 'name': 'ch'}]),
+        ('GET', '/managed-database-plans/'): [{'location_name': 'eu-bcn-1', 'plans': [{'uuid': 'p-ch', 'name': 'ch.small'}]}],
+        ('GET', '/managed-databases/md-1'): dict(ACTIVE, status='provisioning', plan={'uuid': 'p-ch'}, allowed_cidr_lists=['l-1', 'l-2']),
+    })
+    assert status == 'exit' and result['changed']
+    body = api.writes()[0][2]
+    assert body['allowed_cidr_lists'] == ['l-1', 'l-2'] and 'allowed_cidrs' not in body
+
+
 def test_scale_down_confirmation_is_sent(run):
     status, result, api = run(managed_database, {
         'name': 'events', 'replicas': 1, 'confirm_data_redundancy_loss': True, 'wait': False,

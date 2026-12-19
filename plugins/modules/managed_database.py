@@ -76,12 +76,12 @@ options:
         type: int
     allowed_cidrs:
         description:
-            - Networks that can connect to the database, IPv4 or IPv6 CIDR, at most 32. Private, loopback, link-local
+            - Networks that can connect to the database, IPv4 or IPv6 CIDR, at most 256. Private, loopback, link-local
               and carrier-grade NAT ranges are refused.
             - It must not be empty, unless the database is restricted by I(allowed_cidr_lists) too. To open the database
               to any address use I(open_to_any_address). Not changed when omitted.
             - The networks the database accepts are these ones plus the entries of I(allowed_cidr_lists); the API limit of
-              32 applies to the whole set.
+              256 applies to the whole set.
         type: list
         elements: str
     allowed_cidr_lists:

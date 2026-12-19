@@ -8,11 +8,11 @@ module: cloud_alert_channel
 short_description: Manage Cloud Alerts notification channels on CubePath Cloud
 description:
     - Create, update or delete the channels that Cloud Alerts notify (email, Slack, Discord, Microsoft Teams,
-      Telegram, a signed webhook, or an on-call service such as PagerDuty, Squadcast or Better Stack)
+      Telegram, a signed webhook, or an on-call service such as PagerDuty or Squadcast)
       (see M(cubepathinc.cloud.cloud_alert)).
     - The module finds an existing channel by I(name). The type of a channel cannot be changed.
     - Each type takes its own options, and the module fails when one does not belong to the type of the channel.
-      C(email) takes none; C(slack), C(discord), C(squadcast), C(betterstack), C(signed_webhook) and C(teams) need
+      C(email) takes none; C(slack), C(discord), C(squadcast), C(signed_webhook) and C(teams) need
       I(webhook_url); C(pagerduty) needs I(routing_key); C(telegram) needs I(bot_token) and I(chat_id).
     - The API only shows the end of a secret (a URL as C(scheme://host/***abcd), any other secret as C(****abcd)),
       so a new secret that has the same host and ending, or the same last 4 characters, is not detected as a change.
@@ -36,47 +36,47 @@ options:
         description:
             - Channel type. Required to create the channel.
             - C(email) notifies the organization's alert recipients and takes no other option.
-            - C(teams), C(telegram), C(pagerduty), C(squadcast), C(betterstack) and C(signed_webhook) were added in 2.5.0.
+            - C(teams), C(telegram), C(pagerduty), C(squadcast) and C(signed_webhook) were added in 2.6.0.
         type: str
-        choices: [slack, discord, email, teams, telegram, pagerduty, squadcast, betterstack, signed_webhook]
+        choices: [slack, discord, email, teams, telegram, pagerduty, squadcast, signed_webhook]
     webhook_url:
         description:
-            - Incoming webhook URL (https) of a C(slack), C(discord), C(teams), C(squadcast), C(betterstack) or
+            - Incoming webhook URL (https) of a C(slack), C(discord), C(teams), C(squadcast) or
               C(signed_webhook) channel.
         type: str
     routing_key:
         description: PagerDuty Events API v2 integration (routing) key of a C(pagerduty) channel, 32 letters and numbers.
         type: str
-        version_added: "2.5.0"
+        version_added: "2.6.0"
     bot_token:
         description: Telegram bot token of a C(telegram) channel (C(123456:ABC...)).
         type: str
-        version_added: "2.5.0"
+        version_added: "2.6.0"
     auth_token:
         description: Optional token that a C(signed_webhook) channel sends as a Bearer Authorization header. An empty text removes it.
         type: str
-        version_added: "2.5.0"
+        version_added: "2.6.0"
     chat_id:
         description: Telegram chat of a C(telegram) channel, a number (C(-1001234567890)) or C(@channelname).
         type: str
-        version_added: "2.5.0"
+        version_added: "2.6.0"
     region:
         description: PagerDuty service region of a C(pagerduty) channel. The API uses C(us) when it is left out.
         type: str
         choices: [us, eu]
-        version_added: "2.5.0"
+        version_added: "2.6.0"
     severity:
         description:
-            - Severity that a C(pagerduty), C(squadcast), C(betterstack) or C(signed_webhook) channel sends.
+            - Severity that a C(pagerduty), C(squadcast) or C(signed_webhook) channel sends.
             - The API uses C(auto), the severity of the alert, when it is left out.
         type: str
         choices: [auto, critical, error, warning, info]
-        version_added: "2.5.0"
+        version_added: "2.6.0"
     lang:
         description: Language of the messages of a channel that is not C(email), C(slack) or C(discord).
         type: str
         choices: [en, es]
-        version_added: "2.5.0"
+        version_added: "2.6.0"
     enabled:
         description: Whether the channel sends notifications.
         type: bool
@@ -129,7 +129,7 @@ signing_secret:
         - The API shows it once, when it creates the channel. Use C(no_log) on the task that registers it.
     type: str
     returned: when a C(signed_webhook) channel is created
-    version_added: "2.5.0"
+    version_added: "2.6.0"
 '''
 
 from ansible.module_utils.basic import AnsibleModule
@@ -151,7 +151,6 @@ TYPES = {
     'discord': (('webhook_url',), ()),
     'pagerduty': (('routing_key',), ('region', 'severity', 'lang')),
     'squadcast': (('webhook_url',), ('severity', 'lang')),
-    'betterstack': (('webhook_url',), ('severity', 'lang')),
     'signed_webhook': (('webhook_url',), ('auth_token', 'severity', 'lang')),
     'teams': (('webhook_url',), ('lang',)),
     'telegram': (('bot_token', 'chat_id'), ('lang',)),

@@ -168,7 +168,7 @@ destination is billed as egress of the source bucket.
 
 ### Cloud Alerts
 - `cubepathinc.cloud.cloud_alert` - Manage alerts on any resource the alert catalog lists (VPS, baremetal servers, Kubernetes clusters, load balancers, NAT gateways, CDN zones, managed databases, Object Storage...), including state signals that need no operator or threshold
-- `cubepathinc.cloud.cloud_alert_channel` - Manage email, Slack, Discord, Microsoft Teams, Telegram, signed webhook and on-call (PagerDuty, Squadcast, Better Stack) notification channels
+- `cubepathinc.cloud.cloud_alert_channel` - Manage email, Slack, Discord, Microsoft Teams, Telegram, signed webhook and on-call (PagerDuty, Squadcast) notification channels
 - `cubepathinc.cloud.cloud_alert_info` - List alerts and channels, with the history of one alert
 
 ### Video Transcoder

@@ -148,6 +148,7 @@ access_key:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_object_storage import find_bucket, find_key, list_keys, wait_for
 
 
@@ -225,7 +226,7 @@ def main():
 
     if module.params['state'] == 'absent':
         if key is None:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'Access key %s' % name)
         if module.check_mode:
             module.exit_json(changed=True)
         if key.get('status') != 'deleting':

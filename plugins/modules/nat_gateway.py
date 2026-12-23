@@ -102,6 +102,7 @@ nat_gateway:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged
 
 
 def find_gateway(api, name):
@@ -193,7 +194,7 @@ def main():
         if not uuid and existing:
             uuid = existing.get('uuid')
         if not uuid:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'NAT gateway %s' % (name or module.params.get('nat_gateway_uuid')))
         if module.check_mode:
             module.exit_json(changed=True)
         if existing and existing.get('uuid') == uuid and module.params.get('protected') is False and existing.get('protected'):

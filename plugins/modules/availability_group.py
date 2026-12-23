@@ -70,7 +70,7 @@ availability_group:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list, get_projects
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list, exit_absent_unchanged, get_projects
 
 
 def find_group(api, name):
@@ -107,7 +107,7 @@ def main():
 
     if p['state'] == 'absent':
         if group is None:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'Availability group %s' % p['name'])
         if module.check_mode:
             module.exit_json(changed=True)
         for vps in group.get('vps_list') or []:

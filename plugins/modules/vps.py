@@ -105,7 +105,7 @@ vps:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import find_resource_in_projects
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged, find_resource_in_projects
 
 
 def main():
@@ -181,7 +181,7 @@ def main():
         if existing:
             vps_id = existing.get('id')
         if not vps_id:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'VPS %s' % name)
         if module.check_mode:
             module.exit_json(changed=True)
         api.post('/vps/destroy/%d' % vps_id)

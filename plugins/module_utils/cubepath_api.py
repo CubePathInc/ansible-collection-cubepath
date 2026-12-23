@@ -16,12 +16,15 @@ DEFAULT_API_URL = 'https://api.cubepath.com'
 # Version of the collection, the same as `version` in galaxy.yml (a unit test compares them, so a
 # release bumps both). It goes into the User-Agent of every request, so the API logs can tell the
 # collection versions apart.
-COLLECTION_VERSION = '2.6.0'
+COLLECTION_VERSION = '2.7.0'
 USER_AGENT = 'CubePathAnsible/%s' % COLLECTION_VERSION
 # Name and version of the client on every request (REST and GraphQL), so the platform can tell the clients
 # and their versions apart: `X-CubePath-Client: <name>/<version>`.
 CLIENT_NAME = 'cubepath-ansible'
 CLIENT_HEADER = '%s/%s' % (CLIENT_NAME, COLLECTION_VERSION)
+
+# The API sets this header on every answer (any status) to a token limited to projects.
+LIMITED_HEADER = 'X-CubePath-Limited'
 
 GRAPHQL_PATH = '/graphql'
 # The public GraphQL schema answers with a closed set of `extensions.code` values; each one maps to the HTTP
@@ -91,12 +94,34 @@ class CubePathAPI:
         self.api_url = module.params['api_url'].rstrip('/')
         self.timeout = module.params.get('api_timeout', 60)
         self.validate_certs = module.params.get('validate_certs', True)
+        # True once any answer carried X-CubePath-Limited: the token is limited to projects. Stays True afterwards.
+        self.limited = False
         self.headers = {
             'Authorization': 'Bearer %s' % self.api_token,
             'Content-Type': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
         }
         self.headers.update(client_headers())
+
+    def _note_limited(self, headers):
+        """Remember that the token is limited to projects when an answer carries the header."""
+        try:
+            if headers is not None and headers.get(LIMITED_HEADER):
+                self.limited = True
+        except Exception:
+            pass
+
+    def scope_hint(self, status):
+        """What to add to a 403 or 404 when the token is limited to projects, '' otherwise."""
+        if not self.limited:
+            return ''
+        if status == 404:
+            return (' (this API token is limited to projects: a 404 also means the resource is outside the '
+                    'projects of the token)')
+        if status == 403:
+            return (' (this API token is limited to projects: the routes of the organization, such as floating IPs, '
+                    'alert channels or project management, are closed to it)')
+        return ''
 
     def _request(self, method, endpoint, data=None, params=None, raw=False, busy_timeout=0):
         """Call the API and return the decoded answer.
@@ -133,6 +158,7 @@ class CubePathAPI:
                     timeout=self.timeout,
                     validate_certs=self.validate_certs,
                 )
+                self._note_limited(getattr(response, 'headers', None))
                 status_code = response.getcode()
                 if status_code == 204:
                     return {}
@@ -144,6 +170,7 @@ class CubePathAPI:
                 return json.loads(content)
             except HTTPError as e:
                 status = e.code if hasattr(e, 'code') else 0
+                self._note_limited(getattr(e, 'headers', None))
                 if status in (429, 502, 503, 504) and attempt < retries - 1:
                     time.sleep(2 ** attempt)
                     attempt += 1
@@ -159,7 +186,7 @@ class CubePathAPI:
                         msg = errors[0].get('message', msg)
                 except Exception:
                     msg = str(e)
-                self._fail('API request failed: %s %s - %s' % (method, url, msg))
+                self._fail('API request failed: %s %s - %s%s' % (method, url, msg, self.scope_hint(status)))
             except URLError as e:
                 if attempt < retries - 1:
                     time.sleep(2 ** attempt)
@@ -205,7 +232,8 @@ class CubePathAPI:
             message = error.get('message') or 'GraphQL error'
             if reason and reason not in message:
                 message = '%s (%s)' % (message, reason)
-            self._fail('API request failed: POST %s%s - %s' % (self.api_url, GRAPHQL_PATH, message),
+            self._fail('API request failed: POST %s%s - %s%s' % (self.api_url, GRAPHQL_PATH, message,
+                                                                 self.scope_hint(status)),
                        error_code=code, error_reason=reason, status=status)
 
     def try_graphql(self, query, variables=None):

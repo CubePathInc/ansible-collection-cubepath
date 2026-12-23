@@ -22,6 +22,15 @@ All modules require a CubePath API token. You can provide it via:
 Every request, REST or GraphQL, carries `User-Agent: CubePathAnsible/<version>` and
 `X-CubePath-Client: cubepath-ansible/<version>`.
 
+### API tokens limited to projects (since 2.7.0)
+
+An API token can be limited to some projects of the organization (a project collaborator's token always is). The collection works with it, with these differences:
+
+- A resource of a project outside the token gets the same 404 as one that does not exist, so a 404 can also mean "not in the projects of this token". When the API tells the module the token is limited (the `X-CubePath-Limited: projects` header, which comes on every answer), the error of a 403 or 404 says so.
+- `state=absent` does not report "ok, nothing to change" when the resource is not found and the token is limited: it fails, because the resource may exist outside the projects of the token and would not be removed. This covers every module whose `absent` decides from a lookup the token can narrow: `vps`, `network`, `project`, `ssh_key`, `dns_zone`, `cdn_zone`, `firewall_group`, `loadbalancer`, `nat_gateway`, `kubernetes_cluster`, `managed_database`, `availability_group`, `cloud_alert`, `object_storage_bucket` and `object_storage_access_key`. With an unlimited token nothing changes. Passing the id (`vps_id`, `network_id`...) skips the lookup, as before.
+- The routes of the organization answer 403 to any limited token: `floating_ip`, `floating_ip_reverse_dns`, `cloud_alert_channel`, `ddos_prefix_list`, `project` (create, rename, delete), the object storage event destinations, rules and replication grants. Use a token that is not limited for them.
+- A module that creates something needs `project_id` (or the project of the parent resource); a limited token never has a "default project".
+
 ### GraphQL reads (since 2.4.0)
 
 The traffic, usage and metrics reads of five info modules go to the public GraphQL API (`POST /graphql`, the same API

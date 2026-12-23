@@ -89,7 +89,7 @@ firewall_group:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import as_list, exit_absent_unchanged
 
 RULE_FIELDS = ('direction', 'protocol', 'port', 'source', 'comment')
 
@@ -129,7 +129,7 @@ def main():
 
     if p['state'] == 'absent':
         if existing is None:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'Firewall group %s' % p['name'])
         if module.check_mode:
             module.exit_json(changed=True)
         api.delete('/firewall/groups/%d' % existing['id'])

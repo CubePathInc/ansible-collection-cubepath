@@ -36,9 +36,11 @@ class Router(object):
     for a resource that changes between reads), or a callable taking (data, params).
     """
 
-    def __init__(self, routes):
+    def __init__(self, routes, limited=False):
         self.routes = dict(routes)
         self.calls = []
+        # What CubePathAPI.limited says: the token is limited to projects (the X-CubePath-Limited header was seen).
+        self.limited = limited
 
     def _answer(self, method, endpoint, data=None, params=None):
         self.calls.append((method, endpoint, data, params))
@@ -115,8 +117,8 @@ def run(monkeypatch, set_module_args):
     monkeypatch.setattr(basic.AnsibleModule, 'fail_json', _fail_json)
     monkeypatch.setattr(cubepath_common.time, 'sleep', lambda s: None)
 
-    def _run(module, args, routes):
-        router = Router(routes)
+    def _run(module, args, routes, limited=False):
+        router = Router(routes, limited=limited)
         monkeypatch.setattr(module, 'CubePathAPI', lambda m: router)
         args = dict(args, api_token='t')
         set_module_args(args)

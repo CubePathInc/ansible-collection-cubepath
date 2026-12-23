@@ -185,7 +185,7 @@ import traceback
 
 from ansible.module_utils.basic import AnsibleModule, missing_required_lib
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import wait_for
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged, wait_for
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_managed_database import find_instance, resolve_plan
 
 # ipaddress is in the standard library from Python 3.3; on Python 2.7 it is the ipaddress package.
@@ -252,7 +252,7 @@ class Runner(object):
     def absent(self, md):
         module, p = self.module, self.p
         if md is None:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, self.api, 'Managed database')
         if module.check_mode:
             module.exit_json(changed=True)
         if p['wait']:

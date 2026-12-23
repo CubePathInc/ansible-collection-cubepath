@@ -153,7 +153,7 @@ cluster:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import wait_for
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged, wait_for
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_kubernetes import TAINT_SPEC, find_cluster, pool_body, pool_ready
 
 
@@ -230,7 +230,7 @@ def main():
 
     if p['state'] == 'absent':
         if existing is None:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'Kubernetes cluster %s' % p['name'])
         if module.check_mode:
             module.exit_json(changed=True)
         if p.get('protected') is False and existing.get('protected'):

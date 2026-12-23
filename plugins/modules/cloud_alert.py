@@ -160,6 +160,7 @@ alert:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_alerts import ALERTS, find_alert, list_channels
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_baremetal import baremetal_target_param
 
@@ -212,7 +213,7 @@ def main():
 
     if p['state'] == 'absent':
         if existing is None:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'Alert %s' % p['name'])
         if module.check_mode:
             module.exit_json(changed=True)
         api.delete('%s%s' % (ALERTS, existing['id']))

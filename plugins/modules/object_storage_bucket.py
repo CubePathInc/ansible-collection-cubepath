@@ -211,6 +211,7 @@ bucket:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_object_storage import (
     desired_tags, find_bucket, lock_retention, wait_for,
 )
@@ -264,7 +265,7 @@ def main():
 
     if state == 'absent':
         if bucket is None:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'Bucket %s' % name)
         if module.check_mode:
             module.exit_json(changed=True)
         if module.params.get('protected') is False and bucket.get('protected'):

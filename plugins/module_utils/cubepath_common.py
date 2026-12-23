@@ -69,3 +69,17 @@ def wait_for(module, fetch, done, timeout, interval=5):
         time.sleep(interval)
         item = fetch()
     return item
+
+
+def exit_absent_unchanged(module, api, what):
+    """End a `state=absent` run that found nothing to remove.
+
+    Without a limit this is the usual "already gone": `changed=False`. With a token limited to projects
+    (`api.limited`, set by the X-CubePath-Limited header) a resource that is not in the answer may still exist
+    outside the projects of the token, so reporting "ok, nothing to do" would hide a resource that was not
+    removed: the module fails instead.
+    """
+    if api.limited:
+        module.fail_json(msg='%s was not found, or it is outside the projects this API token is limited to; it was '
+                             'not removed' % what)
+    module.exit_json(changed=False)

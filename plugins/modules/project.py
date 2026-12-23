@@ -55,7 +55,7 @@ project:
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_api import CubePathAPI, cubepath_argument_spec
-from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import get_projects
+from ansible_collections.cubepathinc.cloud.plugins.module_utils.cubepath_common import exit_absent_unchanged, get_projects
 
 
 def find_project(api, name):
@@ -108,7 +108,7 @@ def main():
         if existing:
             project_id = existing.get('id')
         if not project_id:
-            module.exit_json(changed=False)
+            exit_absent_unchanged(module, api, 'Project %s' % module.params['name'])
         if module.check_mode:
             module.exit_json(changed=True)
         api.delete('/projects/%d' % project_id)
